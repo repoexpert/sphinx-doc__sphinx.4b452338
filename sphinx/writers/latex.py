@@ -1756,6 +1756,8 @@ class LaTeXTranslator(SphinxTranslator):
             else:
                 opts = {}
 
+            def warner(msg):
+                self.builder.warn(msg, (self.curfilestack[-1], node.line))
             hlcode = self.highlighter.highlight_block(
                 node.rawsource, lang, opts=opts, linenos=linenos,
                 location=node, **highlight_args

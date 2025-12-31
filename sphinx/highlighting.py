@@ -144,7 +144,6 @@ class PygmentsBridge:
             else:
                 logger.warning(__('Could not lex literal_block as "%s". '
                                   'Highlighting skipped.'), lang,
-                               type='misc', subtype='highlighting_failure',
                                location=location)
             lexer = self.get_lexer(source, 'none', opts, force, location)
             hlsource = highlight(source, lexer, formatter)
