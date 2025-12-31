@@ -30,7 +30,8 @@ import sys
 import time
 from os import path
 from typing import IO, Any, Dict, List, Tuple
-from urllib.parse import urlsplit, urlunsplit
+from six.moves.urllib.parse import urlsplit, urlunsplit
+from six.moves.urllib import request
 
 from docutils import nodes
 from docutils.nodes import Element, TextElement
@@ -42,7 +43,7 @@ from sphinx.builders.html import INVENTORY_FILENAME
 from sphinx.config import Config
 from sphinx.environment import BuildEnvironment
 from sphinx.locale import _, __
-from sphinx.util import logging, requests
+from sphinx.util import logging
 from sphinx.util.inventory import InventoryFile
 from sphinx.util.typing import Inventory
 
@@ -88,14 +89,27 @@ def _strip_basic_auth(url: str) -> str:
     :param url: url which may or may not contain basic auth credentials
     :type url: ``str``
 
-    :return: *url* with any basic auth creds removed
-    :rtype: ``str``
+    :return: 3-``tuple`` of:
+
+      * (``str``) -- *url* with any basic auth creds removed
+      * (``str`` or ``NoneType``) -- basic auth username or ``None`` if basic
+        auth username not given
+      * (``str`` or ``NoneType``) -- basic auth password or ``None`` if basic
+        auth password not given
+
+    :rtype: ``tuple``
     """
-    frags = list(urlsplit(url))
+    url_parts = urlsplit(url)
+    username = url_parts.username
+    password = url_parts.password
+    frags = list(url_parts)
     # swap out "user[:pass]@hostname" for "hostname"
-    if '@' in frags[1]:
-        frags[1] = frags[1].split('@')[1]
-    return urlunsplit(frags)
+    if url_parts.port:
+        frags[1] = "%s:%s" % (url_parts.hostname, url_parts.port)
+    else:
+        frags[1] = url_parts.hostname
+    url = urlunsplit(frags)
+    return (url, username, password)
 
 
 def _read_from_url(url: str, config: Config = None) -> IO:
@@ -114,38 +128,48 @@ def _read_from_url(url: str, config: Config = None) -> IO:
     :return: data read from resource described by *url*
     :rtype: ``file``-like object
     """
-    r = requests.get(url, stream=True, config=config, timeout=config.intersphinx_timeout)
-    r.raise_for_status()
-    r.raw.url = r.url
-    # decode content-body based on the header.
-    # ref: https://github.com/kennethreitz/requests/issues/2155
-    r.raw.read = functools.partial(r.raw.read, decode_content=True)
-    return r.raw
+    url, username, password = _strip_basic_auth(url)
+    if username is not None and password is not None:
+        # case: url contains basic auth creds
+        password_mgr = request.HTTPPasswordMgrWithDefaultRealm()
+        password_mgr.add_password(None, url, username, password)
+        handler = request.HTTPBasicAuthHandler(password_mgr)
+        opener = request.build_opener(*(default_handlers + [handler]))
+    else:
+        opener = default_opener
+
+    return opener.open(url)
 
 
 def _get_safe_url(url: str) -> str:
     """Gets version of *url* with basic auth passwords obscured. This function
     returns results suitable for printing and logging.
 
-    E.g.: https://user:12345@example.com => https://user@example.com
+    E.g.: https://user:12345@example.com => https://user:********@example.com
+
+    .. note::
+
+       The number of astrisks is invariant in the length of the basic auth
+       password, so minimal information is leaked.
 
     :param url: a url
     :type url: ``str``
 
-    :return: *url* with password removed
+    :return: *url* with password obscured
     :rtype: ``str``
     """
-    parts = urlsplit(url)
-    if parts.username is None:
-        return url
-    else:
-        frags = list(parts)
-        if parts.port:
-            frags[1] = '{}@{}:{}'.format(parts.username, parts.hostname, parts.port)
-        else:
-            frags[1] = '{}@{}'.format(parts.username, parts.hostname)
+    safe_url = url
+    url, username, _ = _strip_basic_auth(url)
+    if username is not None:
+        # case: url contained basic auth creds; obscure password
+        url_parts = urlsplit(url)
+        safe_netloc = '{0}@{1}'.format(username, url_parts.hostname)
+        # replace original netloc w/ obscured version
+        frags = list(url_parts)
+        frags[1] = safe_netloc
+        safe_url = urlunsplit(frags)
 
-        return urlunsplit(frags)
+    return safe_url
 
 
 def fetch_inventory(app: Sphinx, uri: str, inv: Any) -> Any:
@@ -155,10 +179,10 @@ def fetch_inventory(app: Sphinx, uri: str, inv: Any) -> Any:
     localuri = '://' not in uri
     if not localuri:
         # case: inv URI points to remote resource; strip any existing auth
-        uri = _strip_basic_auth(uri)
+        uri, _, _ = _strip_basic_auth(uri)
     try:
         if '://' in inv:
-            f = _read_from_url(inv, config=app.config)
+            f = _read_from_url(inv)
         else:
             f = open(path.join(app.srcdir, inv), 'rb')
     except Exception as err:
@@ -166,8 +190,8 @@ def fetch_inventory(app: Sphinx, uri: str, inv: Any) -> Any:
                     inv, err.__class__, str(err))
         raise
     try:
-        if hasattr(f, 'url'):
-            newinv = f.url  # type: ignore
+        if hasattr(f, 'geturl'):
+            newinv = f.geturl()  # type: ignore
             if inv != newinv:
                 logger.info(__('intersphinx inventory has moved: %s -> %s'), inv, newinv)
 

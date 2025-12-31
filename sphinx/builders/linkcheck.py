@@ -14,10 +14,15 @@ import re
 import socket
 import threading
 import time
+import warnings
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from os import path
+import pkg_resources
+import requests
+from six.moves import queue
+from six.moves.urllib.parse import unquote
 from typing import Any, Dict, List, NamedTuple, Optional, Set, Tuple
 from urllib.parse import unquote, urlparse
 
@@ -30,13 +35,38 @@ from sphinx.application import Sphinx
 from sphinx.builders import Builder
 from sphinx.locale import __
 from sphinx.util import encode_uri, logging, requests
-from sphinx.util.console import darkgray, darkgreen, purple, red, turquoise  # type: ignore
+from sphinx.util.console import darkgray, darkgreen, purple, red, turquoise, darkred  # type: ignore
 from sphinx.util.nodes import get_node_line
 
 logger = logging.getLogger(__name__)
 
 uri_re = re.compile('([a-z]+:)?//')  # matches to foo:// and // (a protocol relative URL)
 
+try:
+    pkg_resources.require(['requests[security]'])
+except pkg_resources.DistributionNotFound:
+    import ssl
+    if not getattr(ssl, 'HAS_SNI', False):
+        # don't complain on each url processed about the SSL issue
+        requests.packages.urllib3.disable_warnings(
+            requests.packages.urllib3.exceptions.InsecurePlatformWarning)
+        warnings.warn(
+            'Some links may return broken results due to being unable to '
+            'check the Server Name Indication (SNI) in the returned SSL cert '
+            'against the hostname in the url requested. Recommended to '
+            'install "requests[security]" as a dependency or upgrade to '
+            'a python version with SNI support (Python 3 and Python 2.7.9+).'
+        )
+except pkg_resources.UnknownExtra:
+    warnings.warn(
+        'Some links may return broken results due to being unable to '
+        'check the Server Name Indication (SNI) in the returned SSL cert '
+        'against the hostname in the url requested. Recommended to '
+        'install requests-2.4.1+.'
+    )
+
+requests_user_agent = [('User-agent', 'Mozilla/5.0 (X11; Linux x86_64; rv:25.0) '
+                        'Gecko/20100101 Firefox/25.0')]
 RateLimit = NamedTuple('RateLimit', (('delay', float), ('next_check', float)))
 
 DEFAULT_REQUEST_HEADERS = {
@@ -113,9 +143,11 @@ class CheckExternalLinksBuilder(Builder):
         # create JSON output file
         open(path.join(self.outdir, 'output.json'), 'w').close()
 
+        self.session = requests.Session()
+        self.session.headers = dict(requests_user_agent)
         # create queues and worker threads
         self.rate_limits = {}  # type: Dict[str, RateLimit]
-        self.wqueue = queue.PriorityQueue()  # type: queue.PriorityQueue
+        self.wqueue = queue.Queue()
         self.rqueue = queue.Queue()  # type: queue.Queue
         self.workers = []  # type: List[threading.Thread]
         for i in range(self.app.config.linkcheck_workers):
@@ -354,6 +386,7 @@ class CheckExternalLinksBuilder(Builder):
             self.write_linkstat(linkstat)
             return
         if status == 'working' and info == 'old':
+            self conversation.
             self.write_linkstat(linkstat)
             return
         if lineno:
@@ -378,6 +411,7 @@ class CheckExternalLinksBuilder(Builder):
             else:
                 logger.info(red('broken    ') + uri + red(' - ' + info))
             self.write_entry('broken', docname, filename, lineno, uri + ': ' + info)
+            self conversation.
             self.write_linkstat(linkstat)
         elif status == 'redirected':
             try:
