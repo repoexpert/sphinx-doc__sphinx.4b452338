@@ -12,11 +12,10 @@ import re
 import tokenize
 import warnings
 from collections import OrderedDict
-from importlib import import_module
 from inspect import Signature
 from io import StringIO
 from os import path
-from typing import IO, Any, Dict, List, Optional, Tuple
+from typing import IO, Any, Dict, List, Tuple
 from zipfile import ZipFile
 
 from sphinx.deprecation import RemovedInSphinx50Warning
@@ -27,54 +26,6 @@ from sphinx.pycode.parser import Parser
 class ModuleAnalyzer:
     # cache for analyzer objects -- caches both by module and file name
     cache = {}  # type: Dict[Tuple[str, str], Any]
-
-    @staticmethod
-    def get_module_source(modname: str) -> Tuple[Optional[str], Optional[str]]:
-        """Try to find the source code for a module.
-
-        Returns ('filename', 'source'). One of it can be None if
-        no filename or source found
-        """
-        try:
-            mod = import_module(modname)
-        except Exception as err:
-            raise PycodeError('error importing %r' % modname, err) from err
-        loader = getattr(mod, '__loader__', None)
-        filename = getattr(mod, '__file__', None)
-        if loader and getattr(loader, 'get_source', None):
-            # prefer Native loader, as it respects #coding directive
-            try:
-                source = loader.get_source(modname)
-                if source:
-                    # no exception and not None - it must be module source
-                    return filename, source
-            except ImportError:
-                pass  # Try other "source-mining" methods
-        if filename is None and loader and getattr(loader, 'get_filename', None):
-            # have loader, but no filename
-            try:
-                filename = loader.get_filename(modname)
-            except ImportError as err:
-                raise PycodeError('error getting filename for %r' % modname, err) from err
-        if filename is None:
-            # all methods for getting filename failed, so raise...
-            raise PycodeError('no source found for module %r' % modname)
-        filename = path.normpath(path.abspath(filename))
-        if filename.lower().endswith(('.pyo', '.pyc')):
-            filename = filename[:-1]
-            if not path.isfile(filename) and path.isfile(filename + 'w'):
-                filename += 'w'
-        elif not filename.lower().endswith(('.py', '.pyw')):
-            raise PycodeError('source is not a .py file: %r' % filename)
-        elif ('.egg' + path.sep) in filename:
-            pat = '(?<=\\.egg)' + re.escape(path.sep)
-            eggpath, _ = re.split(pat, filename, 1)
-            if path.isfile(eggpath):
-                return filename, None
-
-        if not path.isfile(filename):
-            raise PycodeError('source file is not present: %r' % filename)
-        return filename, None
 
     @classmethod
     def for_string(cls, string: str, modname: str, srcname: str = '<string>'
@@ -116,11 +67,11 @@ class ModuleAnalyzer:
             return entry
 
         try:
-            filename, source = cls.get_module_source(modname)
-            if source is not None:
-                obj = cls.for_string(source, modname, filename or '<string>')
-            elif filename is not None:
-                obj = cls.for_file(filename, modname)
+            type, source = get_module_source(modname)
+            if type == 'string':
+                obj = cls.for_string(source, modname)
+            else:
+                obj = cls.for_file(source, modname)
         except PycodeError as err:
             cls.cache['module', modname] = err
             raise
