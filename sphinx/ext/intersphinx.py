@@ -148,7 +148,7 @@ def _get_safe_url(url: str) -> str:
         return urlunsplit(frags)
 
 
-def fetch_inventory(app: Sphinx, uri: str, inv: Any) -> Any:
+def fetch_inventory(app, uri, inv):
     """Fetch, parse and return an intersphinx inventory file."""
     # both *uri* (base URI of the links to generate) and *inv* (actual
     # location of the inventory file) can be local or remote URIs
@@ -162,27 +162,28 @@ def fetch_inventory(app: Sphinx, uri: str, inv: Any) -> Any:
         else:
             f = open(path.join(app.srcdir, inv), 'rb')
     except Exception as err:
-        err.args = ('intersphinx inventory %r not fetchable due to %s: %s',
-                    inv, err.__class__, str(err))
-        raise
+        app.warn('intersphinx inventory %r not fetchable due to %s: %s' %
+                 (inv, err.__class__, err))
+        return
     try:
-        if hasattr(f, 'url'):
-            newinv = f.url  # type: ignore
-            if inv != newinv:
-                logger.info(__('intersphinx inventory has moved: %s -> %s'), inv, newinv)
-
-                if uri in (inv, path.dirname(inv), path.dirname(inv) + '/'):
-                    uri = path.dirname(newinv)
-        with f:
-            try:
+        line = f.readline().rstrip().decode('utf-8')
+        try:
+            if line == '# Sphinx inventory version 1':
+                invdata = InventoryFile.load_v1(f, uri, posixpath.join)
+            elif line == '# Sphinx inventory version 2':
                 join = path.join if localuri else posixpath.join
-                invdata = InventoryFile.load(f, uri, join)
-            except ValueError as exc:
-                raise ValueError('unknown or unsupported inventory version: %r' % exc) from exc
+                invdata = InventoryFile.load_v2(f, uri, join)
+            else:
+                raise ValueError
+        except ValueError:
+            raise ValueError('unknown or unsupported inventory version: %r' % line)
+        except Exception as err:
+            err.args = ('invalid inventory file %r: %s', inv, err)
+            raise
     except Exception as err:
-        err.args = ('intersphinx inventory %r not readable due to %s: %s',
-                    inv, err.__class__.__name__, str(err))
-        raise
+        app.warn('intersphinx inventory %r not readable due to %s: %s' %
+                 (inv, err.__class__, err))
+        return
     else:
         return invdata
 
