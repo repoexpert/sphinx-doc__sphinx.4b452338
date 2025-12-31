@@ -8,12 +8,8 @@
     :license: BSD, see LICENSE for details.
 """
 
-from typing import Any, Dict, List
-
-from sphinx import __display_version__ as __version__
-from sphinx.application import Sphinx
+import sphinx
 from sphinx.ext.napoleon.docstring import GoogleDocstring, NumpyDocstring
-from sphinx.util import inspect
 
 
 class Config:
@@ -40,16 +36,15 @@ class Config:
         napoleon_use_ivar = False
         napoleon_use_param = True
         napoleon_use_rtype = True
-        napoleon_use_keyword = True
         napoleon_preprocess_types = False
         napoleon_type_aliases = None
         napoleon_custom_sections = None
         napoleon_attr_annotations = True
 
     .. _Google style:
-       https://google.github.io/styleguide/pyguide.html
+       http://google.github.io/styleguide/pyguide.html
     .. _NumPy style:
-       https://github.com/numpy/numpy/blob/master/doc/HOWTO_DOCUMENT.rst.txt
+       http://github.com/numpy/numpy/blob/master/doc/HOWTO_DOCUMENT.rst.txt
 
     Attributes
     ----------
@@ -204,22 +199,7 @@ class Config:
                          * **arg2** (*int, optional*) --
                            Description of `arg2`, defaults to 0
 
-    napoleon_use_keyword : :obj:`bool` (Defaults to True)
-        True to use a ``:keyword:`` role for each function keyword argument.
-        False to use a single ``:keyword arguments:`` role for all the
-        keywords.
-
-        This behaves similarly to  :attr:`napoleon_use_param`. Note unlike
-        docutils, ``:keyword:`` and ``:param:`` will not be treated the same
-        way - there will be a separate "Keyword Arguments" section, rendered
-        in the same fashion as "Parameters" section (type links created if
-        possible)
-
-        See Also
-        --------
-        :attr:`napoleon_use_param`
-
-    napoleon_use_rtype : :obj:`bool` (Defaults to True)
+    napoleon_use_rtype : bool, defaults to True
         True to use the ``:rtype:`` role for the return type. False to output
         the return type inline with the description.
 
@@ -239,14 +219,14 @@ class Config:
 
             :returns: *bool* -- True if successful, False otherwise
 
-    napoleon_preprocess_types : :obj:`bool` (Defaults to False)
+    napoleon_preprocess_types : bool, defaults to False
         Enable the type preprocessor for numpy style docstrings.
 
-    napoleon_type_aliases : :obj:`dict` (Defaults to None)
+    napoleon_type_aliases : dict, defaults to None
         Add a mapping of strings to string, translating types in numpy
         style docstrings. Only works if ``napoleon_preprocess_types = True``.
 
-    napoleon_custom_sections : :obj:`list` (Defaults to None)
+    napoleon_custom_sections : list, defaults to None
         Add a list of custom sections to include, expanding the list of parsed sections.
 
         The entries can either be strings or tuples, depending on the intention:
@@ -258,7 +238,7 @@ class Config:
         section. If the entry is a tuple/list/indexed container, the first entry
         is the name of the section, the second is the section key to emulate.
 
-    napoleon_attr_annotations : :obj:`bool` (Defaults to True)
+    napoleon_attr_annotations : bool, defaults to True
         Use the type annotations of class attributes that are documented in the docstring
         but do not have a type in the docstring.
 
@@ -275,78 +255,41 @@ class Config:
         'napoleon_use_ivar': (False, 'env'),
         'napoleon_use_param': (True, 'env'),
         'napoleon_use_rtype': (True, 'env'),
-        'napoleon_use_keyword': (True, 'env'),
         'napoleon_preprocess_types': (False, 'env'),
         'napoleon_type_aliases': (None, 'env'),
         'napoleon_custom_sections': (None, 'env'),
         'napoleon_attr_annotations': (True, 'env'),
     }
 
-    def __init__(self, **settings: Any) -> None:
-        for name, (default, rebuild) in self._config_values.items():
+    def __init__(self, **settings):
+        for name, (default, rebuild) in self._config_values.iteritems():
             setattr(self, name, default)
-        for name, value in settings.items():
+        for name, value in settings.iteritems():
             setattr(self, name, value)
 
 
-def setup(app: Sphinx) -> Dict[str, Any]:
+def setup(app):
     """Sphinx extension setup function.
 
     When the extension is loaded, Sphinx imports this module and executes
     the ``setup()`` function, which in turn notifies Sphinx of everything
     the extension offers.
 
-    Parameters
-    ----------
-    app : sphinx.application.Sphinx
-        Application object representing the Sphinx process
-
-    See Also
-    --------
-    `The Sphinx documentation on Extensions
-    <http://sphinx-doc.org/extensions.html>`_
-
-    `The Extension Tutorial <http://sphinx-doc.org/extdev/tutorial.html>`_
-
-    `The Extension API <http://sphinx-doc.org/extdev/appapi.html>`_
-
+    :param app: The Sphinx application object.
     """
+    from sphinx.application import Sphinx
     if not isinstance(app, Sphinx):
-        # probably called by tests
-        return {'version': __version__, 'parallel_read_safe': True}
+        return  # probably called by tests
 
-    _patch_python_domain()
-
-    app.setup_extension('sphinx.ext.autodoc')
     app.connect('autodoc-process-docstring', _process_docstring)
     app.connect('autodoc-skip-member', _skip_member)
 
-    for name, (default, rebuild) in Config._config_values.items():
+    for name, (default, rebuild) in Config._config_values.iteritems():
         app.add_config_value(name, default, rebuild)
-    return {'version': __version__, 'parallel_read_safe': True}
+    return {'version': sphinx.__display_version__, 'parallel_read_safe': True}
 
 
-def _patch_python_domain() -> None:
-    try:
-        from sphinx.domains.python import PyTypedField
-    except ImportError:
-        pass
-    else:
-        import sphinx.domains.python
-        from sphinx.locale import _
-        for doc_field in sphinx.domains.python.PyObject.doc_field_types:
-            if doc_field.name == 'parameter':
-                doc_field.names = ('param', 'parameter', 'arg', 'argument')
-                break
-        sphinx.domains.python.PyObject.doc_field_types.append(
-            PyTypedField('keyword', label=_('Keyword Arguments'),
-                         names=('keyword', 'kwarg', 'kwparam'),
-                         typerolename='obj', typenames=('paramtype', 'kwtype'),
-                         can_collapse=True))
-
-
-def _process_docstring(app: Sphinx, what: str, name: str, obj: Any,
-                       options: Any, lines: List[str]) -> None:
+def _process_docstring(app, what, name, obj, options, lines):
     """Process the docstring for a given python object.
 
     Called when autodoc has read and processed a docstring. `lines` is a list
@@ -382,8 +325,8 @@ def _process_docstring(app: Sphinx, what: str, name: str, obj: Any,
         .. note:: `lines` is modified *in place*
 
     """
-    result_lines = lines
-    docstring = None  # type: GoogleDocstring
+    result_lines = list(lines)
+    docstring = None
     if app.config.napoleon_numpy_docstring:
         docstring = NumpyDocstring(result_lines, app.config, app, what, name,
                                    obj, options)
@@ -395,8 +338,7 @@ def _process_docstring(app: Sphinx, what: str, name: str, obj: Any,
     lines[:] = result_lines[:]
 
 
-def _skip_member(app: Sphinx, what: str, name: str, obj: Any,
-                 skip: bool, options: Any) -> bool:
+def _skip_member(app, what, name, obj, skip, options):
     """Determine if private and special class members are included in docs.
 
     The following settings in conf.py determine if private and special class
@@ -438,43 +380,13 @@ def _skip_member(app: Sphinx, what: str, name: str, obj: Any,
         False if it should be included in the docs.
 
     """
-    has_doc = getattr(obj, '__doc__', False)
-    is_member = (what == 'class' or what == 'exception' or what == 'module')
-    if name != '__weakref__' and has_doc and is_member:
-        cls_is_owner = False
-        if what == 'class' or what == 'exception':
-            qualname = getattr(obj, '__qualname__', '')
-            cls_path, _, _ = qualname.rpartition('.')
-            if cls_path:
-                try:
-                    if '.' in cls_path:
-                        import functools
-                        import importlib
-
-                        mod = importlib.import_module(obj.__module__)
-                        mod_path = cls_path.split('.')
-                        cls = functools.reduce(getattr, mod_path, mod)
-                    else:
-                        cls = inspect.unwrap(obj).__globals__[cls_path]
-                except Exception:
-                    cls_is_owner = False
-                else:
-                    cls_is_owner = (cls and hasattr(cls, name) and  # type: ignore
-                                    name in cls.__dict__)
-            else:
-                cls_is_owner = False
-
-        if what == 'module' or cls_is_owner:
-            is_init = (name == '__init__')
-            is_special = (not is_init and name.startswith('__') and
-                          name.endswith('__'))
-            is_private = (not is_init and not is_special and
-                          name.startswith('_'))
-            inc_init = app.config.napoleon_include_init_with_doc
-            inc_special = app.config.napoleon_include_special_with_doc
-            inc_private = app.config.napoleon_include_private_with_doc
-            if ((is_special and inc_special) or
-                    (is_private and inc_private) or
-                    (is_init and inc_init)):
-                return False
-    return None
+    if name.startswith('__') and name.endswith('__'):
+        if app.config.napoleon_include_special_with_doc and getattr(obj, '__doc__'):
+            return False
+    if name == '__init__':
+        if app.config.napoleon_include_init_with_doc and getattr(obj, '__doc__'):
+            return False
+    if name.startswith('_'):
+        if app.config.napoleon_include_private_with_doc and getattr(obj, '__doc__'):
+            return False
+    return skip
