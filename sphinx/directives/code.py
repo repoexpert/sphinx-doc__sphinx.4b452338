@@ -179,16 +179,12 @@ class LiteralIncludeReader:
         ('lineno-match', 'lineno-start'),
         ('lineno-match', 'append'),
         ('lineno-match', 'prepend'),
-        ('start-after', 'start-at'),
-        ('end-before', 'end-at'),
         ('diff', 'pyobject'),
         ('diff', 'lineno-start'),
         ('diff', 'lineno-match'),
         ('diff', 'lines'),
         ('diff', 'start-after'),
         ('diff', 'end-before'),
-        ('diff', 'start-at'),
-        ('diff', 'end-at'),
     ]
 
     def __init__(self, filename: str, options: Dict, config: Config) -> None:
@@ -288,60 +284,29 @@ class LiteralIncludeReader:
         return lines
 
     def start_filter(self, lines: List[str], location: Tuple[str, int] = None) -> List[str]:
-        if 'start-at' in self.options:
-            start = self.options.get('start-at')
-            inclusive = False
-        elif 'start-after' in self.options:
-            start = self.options.get('start-after')
-            inclusive = True
-        else:
-            start = None
-
+        start = self.options.get('start-after')
         if start:
             for lineno, line in enumerate(lines):
                 if start in line:
-                    if inclusive:
-                        if 'lineno-match' in self.options:
-                            self.lineno_start += lineno + 1
+                    if 'lineno-match' in self.options:
+                        self.lineno_start += lineno + 1
 
-                        return lines[lineno + 1:]
-                    else:
-                        if 'lineno-match' in self.options:
-                            self.lineno_start += lineno
+                    return lines[lineno + 1:]
 
-                        return lines[lineno:]
-
-            if inclusive is True:
-                raise ValueError('start-after pattern not found: %s' % start)
-            else:
-                raise ValueError('start-at pattern not found: %s' % start)
+            raise ValueError('start-after pattern not found: %s' % start)
 
         return lines
 
     def end_filter(self, lines: List[str], location: Tuple[str, int] = None) -> List[str]:
-        if 'end-at' in self.options:
-            end = self.options.get('end-at')
-            inclusive = True
-        elif 'end-before' in self.options:
-            end = self.options.get('end-before')
-            inclusive = False
-        else:
-            end = None
-
+        end = self.options.get('end-before')
         if end:
             for lineno, line in enumerate(lines):
                 if end in line:
-                    if inclusive:
-                        return lines[:lineno + 1]
+                    if lineno == 0:
+                        pass  # end-before ignores first line
                     else:
-                        if lineno == 0:
-                            pass  # end-before ignores first line
-                        else:
-                            return lines[:lineno]
-            if inclusive is True:
-                raise ValueError('end-at pattern not found: %s' % end)
-            else:
-                raise ValueError('end-before pattern not found: %s' % end)
+                        return lines[:lineno]
+            raise ValueError('end-before pattern not found: %s' % end)
 
         return lines
 
@@ -390,8 +355,6 @@ class LiteralInclude(SphinxDirective):
         'lines': directives.unchanged_required,
         'start-after': directives.unchanged_required,
         'end-before': directives.unchanged_required,
-        'start-at': directives.unchanged_required,
-        'end-at': directives.unchanged_required,
         'prepend': directives.unchanged_required,
         'append': directives.unchanged_required,
         'emphasize-lines': directives.unchanged_required,
