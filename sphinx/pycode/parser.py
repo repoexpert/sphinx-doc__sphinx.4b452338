@@ -15,7 +15,7 @@ from collections import OrderedDict
 from inspect import Signature
 from token import DEDENT, INDENT, NAME, NEWLINE, NUMBER, OP, STRING
 from tokenize import COMMENT, NL
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 
 from sphinx.pycode.ast import ast  # for py37 or older
 from sphinx.pycode.ast import parse, unparse
@@ -235,21 +235,17 @@ class VariableCommentPicker(ast.NodeVisitor):
         self.typing_overload = None     # type: str
         super().__init__()
 
-    def get_qualname_for(self, name: str) -> Optional[List[str]]:
-        """Get qualified name for given object as a list of string."""
+    def add_entry(self, name: str) -> None:
         if self.current_function:
             if self.current_classes and self.context[-1] == "__init__":
                 # store variable comments inside __init__ method of classes
-                return self.context[:-1] + [name]
+                definition = self.context[:-1] + [name]
             else:
-                return None
+                return
         else:
-            return self.context + [name]
+            definition = self.context + [name]
 
-    def add_entry(self, name: str) -> None:
-        qualname = self.get_qualname_for(name)
-        if qualname:
-            self.deforders[".".join(qualname)] = next(self.counter)
+        self.deforders[".".join(definition)] = next(self.counter)
 
     def add_final_entry(self, name: str) -> None:
         qualname = self.get_qualname_for(name)
@@ -265,16 +261,28 @@ class VariableCommentPicker(ast.NodeVisitor):
             overloads.append(signature_from_ast(func))
 
     def add_variable_comment(self, name: str, comment: str) -> None:
-        qualname = self.get_qualname_for(name)
-        if qualname:
-            basename = ".".join(qualname[:-1])
-            self.comments[(basename, name)] = comment
+        if self.current_function:
+            if self.current_classes and self.context[-1] == "__init__":
+                # store variable comments inside __init__ method of classes
+                context = ".".join(self.context[:-1])
+            else:
+                return
+        else:
+            context = ".".join(self.context)
+
+        self.comments[(context, name)] = comment
 
     def add_variable_annotation(self, name: str, annotation: ast.AST) -> None:
-        qualname = self.get_qualname_for(name)
-        if qualname:
-            basename = ".".join(qualname[:-1])
-            self.annotations[(basename, name)] = unparse(annotation)
+        if self.current_function:
+            if self.current_classes and self.context[-1] == "__init__":
+                # store variable comments inside __init__ method of classes
+                context = ".".join(self.context[:-1])
+            else:
+                return
+        else:
+            context = ".".join(self.context)
+
+        self.annotations[(context, name)] = unparse(annotation)
 
     def is_final(self, decorators: List[ast.expr]) -> bool:
         final = []
@@ -327,7 +335,10 @@ class VariableCommentPicker(ast.NodeVisitor):
     def visit_Import(self, node: ast.Import) -> None:
         """Handles Import node and record it to definition orders."""
         for name in node.names:
-            self.add_entry(name.asname or name.name)
+            if name.asname:
+                self.add_entry(name.asname)
+            else:
+                self.add_entry(name.name)
 
             if name.name == 'typing':
                 self.typing = name.asname or name.name
@@ -336,10 +347,13 @@ class VariableCommentPicker(ast.NodeVisitor):
             elif name.name == 'typing.overload':
                 self.typing_overload = name.asname or name.name
 
-    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+    def visit_ImportFrom(self, node: ast.Import) -> None:
         """Handles Import node and record it to definition orders."""
         for name in node.names:
-            self.add_entry(name.asname or name.name)
+            if name.asname:
+                self.add_entry(name.asname)
+            else:
+                self.add_entry(name.name)
 
             if node.module == 'typing' and name.name == 'final':
                 self.typing_final = name.asname or name.name
