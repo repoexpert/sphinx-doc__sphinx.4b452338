@@ -9,7 +9,7 @@
 """
 
 import re
-from typing import Dict
+from typing import Callable, Dict
 
 tex_replacements = [
     # map TeX special chars
@@ -98,30 +98,47 @@ unicode_tex_replacements = [
 # %, {, }, \, #, and ~ are the only ones which must be replaced by _ character
 # It would be simpler to define it entirely here rather than in init().
 # Unicode replacements are superfluous, as idescape() uses backslashreplace
-tex_replace_map = {}  # type: Dict[int, str]
+tex_escape_map = {}  # type: Dict[int, str]
+tex_escape_map_without_unicode = {}  # type: Dict[int, str]
+tex_replace_map = {}
+tex_hl_escape_map_new = {}  # type: Dict[int, str]
+tex_hl_escape_map_new_without_unicode = {}  # type: Dict[int, str]
 
-_tex_escape_map = {}  # type: Dict[int, str]
-_tex_escape_map_without_unicode = {}  # type: Dict[int, str]
-_tex_hlescape_map = {}  # type: Dict[int, str]
-_tex_hlescape_map_without_unicode = {}  # type: Dict[int, str]
+
+def get_escape_func(latex_engine: str) -> Callable[[str], str]:
+    """Get escape() function for given latex_engine."""
+    if latex_engine in ('lualatex', 'xelatex'):
+        return escape_for_unicode_latex_engine
+    else:
+        return escape
 
 
-def escape(s: str, latex_engine: str = None) -> str:
+def escape(s: str) -> str:
     """Escape text for LaTeX output."""
+    return s.translate(tex_escape_map)
+
+
+def escape_for_unicode_latex_engine(s: str) -> str:
+    """Escape text for unicode supporting LaTeX engine."""
+    return s.translate(tex_escape_map_without_unicode)
+
+
+def get_hlescape_func(latex_engine: str) -> Callable[[str], str]:
+    """Get hlescape() function for given latex_engine."""
     if latex_engine in ('lualatex', 'xelatex'):
-        # unicode based LaTeX engine
-        return s.translate(_tex_escape_map_without_unicode)
+        return hlescape_for_unicode_latex_engine
     else:
-        return s.translate(_tex_escape_map)
+        return hlescape
 
 
-def hlescape(s: str, latex_engine: str = None) -> str:
+def hlescape(s: str) -> str:
     """Escape text for LaTeX highlighter."""
-    if latex_engine in ('lualatex', 'xelatex'):
-        # unicode based LaTeX engine
-        return s.translate(_tex_hlescape_map_without_unicode)
-    else:
-        return s.translate(_tex_hlescape_map)
+    return s.translate(tex_hl_escape_map_new)
+
+
+def hlescape_for_unicode_latex_engine(s: str) -> str:
+    """Escape text for unicode supporting LaTeX engine."""
+    return s.translate(tex_hl_escape_map_new_without_unicode)
 
 
 def escape_abbr(text: str) -> str:
@@ -131,28 +148,19 @@ def escape_abbr(text: str) -> str:
 
 def init() -> None:
     for a, b in tex_replacements:
-        _tex_escape_map[ord(a)] = b
-        _tex_escape_map_without_unicode[ord(a)] = b
+        tex_escape_map[ord(a)] = b
+        tex_escape_map_without_unicode[ord(a)] = b
         tex_replace_map[ord(a)] = '_'
 
-    # no reason to do this for _tex_escape_map_without_unicode
-    for a, b in ascii_tex_replacements:
-        _tex_escape_map[ord(a)] = b
-
-    # but the hyphen has a specific PDF bookmark problem
-    # https://github.com/latex3/hyperref/issues/112
-    _tex_escape_map_without_unicode[ord('-')] = r'\sphinxhyphen{}'
-
     for a, b in unicode_tex_replacements:
-        _tex_escape_map[ord(a)] = b
-        #  This is actually unneeded:
+        tex_escape_map[ord(a)] = b
         tex_replace_map[ord(a)] = '_'
 
     for a, b in tex_replacements:
         if a in '[]{}\\':
             continue
-        _tex_hlescape_map[ord(a)] = b
-        _tex_hlescape_map_without_unicode[ord(a)] = b
+        tex_hl_escape_map_new[ord(a)] = b
+        tex_hl_escape_map_new_without_unicode[ord(a)] = b
 
     for a, b in unicode_tex_replacements:
-        _tex_hlescape_map[ord(a)] = b
+        tex_hl_escape_map_new[ord(a)] = b

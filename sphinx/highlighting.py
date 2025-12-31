@@ -25,7 +25,8 @@ from pygments.util import ClassNotFound
 
 from sphinx.locale import __
 from sphinx.pygments_styles import NoneStyle, SphinxStyle
-from sphinx.util import logging, texescape
+from sphinx.util import logging
+from sphinx.util.texescape import get_hlescape_func, tex_hl_escape_map_new
 
 logger = logging.getLogger(__name__)
 
@@ -153,7 +154,8 @@ class PygmentsBridge:
             return hlsource
         else:
             # MEMO: this is done to escape Unicode chars with non-Unicode engines
-            return texescape.hlescape(hlsource, self.latex_engine)
+            escape = get_hlescape_func(self.latex_engine)
+            return escape(hlsource)
 
     def get_stylesheet(self) -> str:
         formatter = self.get_formatter()
