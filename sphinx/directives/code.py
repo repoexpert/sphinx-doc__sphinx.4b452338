@@ -226,9 +226,9 @@ class LiteralIncludeReader:
             lines = self.show_diff()
         else:
             filters = [self.pyobject_filter,
+                       self.lines_filter,
                        self.start_filter,
                        self.end_filter,
-                       self.lines_filter,
                        self.prepend_filter,
                        self.append_filter,
                        self.dedent_filter]
@@ -275,7 +275,7 @@ class LiteralIncludeReader:
                 # make sure the line list is not "disjoint".
                 first = linelist[0]
                 if all(first + i == n for i, n in enumerate(linelist)):
-                    self.lineno_start += linelist[0]
+                    self.lineno_start = linelist[0] + 1
                 else:
                     raise ValueError(__('Cannot use "lineno-match" with a disjoint '
                                         'set of "lines"'))
