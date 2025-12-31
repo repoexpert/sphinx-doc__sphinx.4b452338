@@ -58,13 +58,8 @@ def get_lvar_names(node: ast.AST, self: ast.arg = None) -> List[str]:
         else:
             raise TypeError('The assignment %r is not instance variable' % node)
     elif node_name in ('Tuple', 'List'):
-        members = []
-        for elt in node.elts:  # type: ignore
-            try:
-                members.extend(get_lvar_names(elt, self))
-            except TypeError:
-                pass
-        return members
+        members = [get_lvar_names(elt) for elt in node.elts]  # type: ignore
+        return sum(members, [])
     elif node_name == 'Attribute':
         if node.value.__class__.__name__ == 'Name' and self and node.value.id == self_id:  # type: ignore  # NOQA
             # instance variable
@@ -73,8 +68,6 @@ def get_lvar_names(node: ast.AST, self: ast.arg = None) -> List[str]:
             raise TypeError('The assignment %r is not instance variable' % node)
     elif node_name == 'str':
         return [node]  # type: ignore
-    elif node_name == 'Starred':
-        return get_lvar_names(node.value, self)  # type: ignore
     else:
         raise NotImplementedError('Unexpected node name %r' % node_name)
 
