@@ -13,7 +13,6 @@
 import collections
 import inspect
 import re
-from functools import partial
 from typing import Any, Callable, Dict, List, Tuple, Type, Union
 
 from sphinx.application import Sphinx
@@ -158,19 +157,13 @@ class GoogleDocstring:
             self._sections = {
                 'args': self._parse_parameters_section,
                 'arguments': self._parse_parameters_section,
-                'attention': partial(self._parse_admonition, 'attention'),
                 'attributes': self._parse_attributes_section,
-                'caution': partial(self._parse_admonition, 'caution'),
-                'danger': partial(self._parse_admonition, 'danger'),
-                'error': partial(self._parse_admonition, 'error'),
                 'example': self._parse_examples_section,
                 'examples': self._parse_examples_section,
-                'hint': partial(self._parse_admonition, 'hint'),
-                'important': partial(self._parse_admonition, 'important'),
                 'keyword args': self._parse_keyword_arguments_section,
                 'keyword arguments': self._parse_keyword_arguments_section,
                 'methods': self._parse_methods_section,
-                'note': partial(self._parse_admonition, 'note'),
+                'note': self._parse_note_section,
                 'notes': self._parse_notes_section,
                 'other parameters': self._parse_other_parameters_section,
                 'parameters': self._parse_parameters_section,
@@ -182,10 +175,9 @@ class GoogleDocstring:
                 'raises': self._parse_raises_section,
                 'references': self._parse_references_section,
                 'see also': self._parse_see_also_section,
-                'tip': partial(self._parse_admonition, 'tip'),
-                'todo': partial(self._parse_admonition, 'todo'),
-                'warning': partial(self._parse_admonition, 'warning'),
-                'warnings': partial(self._parse_admonition, 'warning'),
+                'todo': self._parse_todo_section,
+                'warning': self._parse_warning_section,
+                'warnings': self._parse_warning_section,
                 'warn': self._parse_warns_section,
                 'warns': self._parse_warns_section,
                 'yield': self._parse_yields_section,
@@ -584,11 +576,6 @@ class GoogleDocstring:
                     lines = self._consume_to_next_section()
             self._parsed_lines.extend(lines)
 
-    def _parse_admonition(self, admonition: str, section: str) -> List[str]:
-        # type (str, str) -> List[str]
-        lines = self._consume_to_next_section()
-        return self._format_admonition(admonition, lines)
-
     def _parse_attribute_docstring(self) -> List[str]:
         _type, _desc = self._consume_inline_attribute()
         lines = self._format_field('', '', _desc)
@@ -677,6 +664,10 @@ class GoogleDocstring:
             lines.append('')
         return lines
 
+    def _parse_note_section(self, section: str) -> List[str]:
+        lines = self._consume_to_next_section()
+        return self._format_admonition('note', lines)
+
     def _parse_notes_section(self, section: str) -> List[str]:
         use_admonition = self._config.napoleon_use_admonition_for_notes
         return self._parse_generic_section(_('Notes'), use_admonition)
@@ -753,7 +744,16 @@ class GoogleDocstring:
         return lines
 
     def _parse_see_also_section(self, section: str) -> List[str]:
-        return self._parse_admonition('seealso', section)
+        lines = self._consume_to_next_section()
+        return self._format_admonition('seealso', lines)
+
+    def _parse_todo_section(self, section: str) -> List[str]:
+        lines = self._consume_to_next_section()
+        return self._format_admonition('todo', lines)
+
+    def _parse_warning_section(self, section: str) -> List[str]:
+        lines = self._consume_to_next_section()
+        return self._format_admonition('warning', lines)
 
     def _parse_warns_section(self, section: str) -> List[str]:
         return self._format_fields(_('Warns'), self._consume_fields())
