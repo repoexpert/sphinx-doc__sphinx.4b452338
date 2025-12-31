@@ -51,7 +51,6 @@ class ExtensionError(SphinxError):
 
     def __init__(self, message: str, orig_exc: Exception = None) -> None:
         super().__init__(message)
-        self.message = message
         self.orig_exc = orig_exc
 
     def __repr__(self) -> str:
