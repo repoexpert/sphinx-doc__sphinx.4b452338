@@ -241,8 +241,6 @@ def _restify_py36(cls: Optional["Type"]) -> str:
 
 def stringify(annotation: Any) -> str:
     """Stringify type annotation object."""
-    from sphinx.util import inspect  # lazy loading
-
     if isinstance(annotation, str):
         if annotation.startswith("'") and annotation.endswith("'"):
             # might be a double Forward-ref'ed type.  Go unquoting.
@@ -250,9 +248,6 @@ def stringify(annotation: Any) -> str:
         else:
             return annotation
     elif isinstance(annotation, TypeVar):
-        return annotation.__name__
-    elif inspect.isNewType(annotation):
-        # Could not get the module where it defiend
         return annotation.__name__
     elif not annotation:
         return repr(annotation)

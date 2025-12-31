@@ -1754,25 +1754,6 @@ class GenericAliasMixin(DataDocumenterMixinBase):
         super().update_content(more_content)
 
 
-class NewTypeMixin(DataDocumenterMixinBase):
-    """
-    Mixin for DataDocumenter and AttributeDocumenter to provide the feature for
-    supporting NewTypes.
-    """
-
-    def should_suppress_directive_header(self) -> bool:
-        return (inspect.isNewType(self.object) or
-                super().should_suppress_directive_header())
-
-    def update_content(self, more_content: StringList) -> None:
-        if inspect.isNewType(self.object):
-            supertype = restify(self.object.__supertype__)
-            more_content.append(_('alias of %s') % supertype, '')
-            more_content.append('', '')
-
-        super().update_content(more_content)
-
-
 class TypeVarMixin(DataDocumenterMixinBase):
     """
     Mixin for DataDocumenter and AttributeDocumenter to provide the feature for
@@ -1854,8 +1835,7 @@ class UninitializedGlobalVariableMixin(DataDocumenterMixinBase):
             return super().get_doc(ignore)  # type: ignore
 
 
-class DataDocumenter(GenericAliasMixin, NewTypeMixin, TypeVarMixin,
-                     UninitializedGlobalVariableMixin, ModuleLevelDocumenter):
+class DataDocumenter(ModuleLevelDocumenter):
     """
     Specialized Documenter subclass for data items.
     """
@@ -1906,12 +1886,7 @@ class DataDocumenter(GenericAliasMixin, NewTypeMixin, TypeVarMixin,
     def add_directive_header(self, sig: str) -> None:
         super().add_directive_header(sig)
         sourcename = self.get_sourcename()
-        if self.options.annotation is SUPPRESS or self.should_suppress_directive_header():
-            pass
-        elif self.options.annotation:
-            self.add_line('   :annotation: %s' % self.options.annotation,
-                          sourcename)
-        else:
+        if not self.options.annotation:
             # obtain annotation for this data
             annotations = get_type_hints(self.parent, None, self.config.autodoc_type_aliases)
             if self.objpath[-1] in annotations:
@@ -1926,6 +1901,11 @@ class DataDocumenter(GenericAliasMixin, NewTypeMixin, TypeVarMixin,
                     self.add_line('   :value: ' + objrepr, sourcename)
             except ValueError:
                 pass
+        elif self.options.annotation is SUPPRESS:
+            pass
+        else:
+            self.add_line('   :annotation: %s' % self.options.annotation,
+                          sourcename)
 
     def document_members(self, all_members: bool = False) -> None:
         pass
@@ -1960,29 +1940,42 @@ class DataDocumenter(GenericAliasMixin, NewTypeMixin, TypeVarMixin,
         # DataDocumenter.add_content()
         self.analyzer = None
 
-        if not more_content:
-            more_content = StringList()
+        if self.options.annotation:
+            # suppress docstring of the value
+            super().add_content(more_content, no_docstring=True)
+        else:
+            super().add_content(more_content, no_docstring=no_docstring)
 
-        self.update_content(more_content)
-        super().add_content(more_content, no_docstring=no_docstring)
 
-
-class NewTypeDataDocumenter(DataDocumenter):
+class InstanceAttributeDocumenter(DataDocumenter):
     """
-    Specialized Documenter subclass for NewTypes.
-
-    Note: This must be invoked before FunctionDocumenter because NewType is a kind of
-    function object.
+    Specialized Documenter subclass for instance attributes.
     """
+    objtype = 'instance'
+    directivetype = 'attribute'
+    member_order = 60
 
-    objtype = 'newtypedata'
-    directivetype = 'data'
-    priority = FunctionDocumenter.priority + 1
+    # must be higher than the MethodDocumenter, else it will recognize
+    # some non-data descriptors as methods
+    priority = 10
 
     @classmethod
     def can_document_member(cls, member: Any, membername: str, isattr: bool, parent: Any
                             ) -> bool:
-        return inspect.isNewType(member) and isattr
+        return isattr and not \
+            (inspect.isfunction(member) or inspect.isbuiltin(member) or
+             inspect.ismethod(member) or inspect.isclass(member))
+
+    def add_content(self, more_content: Optional[StringList], no_docstring: bool = False
+                    ) -> None:
+        """Never add a docstring for an instance attribute."""
+        # if a docstring would be found, it is the docstring of the class
+        # that the attribute is bound to, and it should not be shown
+        content = StringList()
+        if more_content:
+            content.data = more_content.data
+            content.items = more_content.items
+        super().add_content(content)
 
 
 class MethodDocumenter(DocstringSignatureMixin, ClassLevelDocumenter):  # type: ignore
@@ -2319,10 +2312,7 @@ class UninitializedInstanceAttributeMixin(DataDocumenterMixinBase):
             return super().get_doc(ignore)  # type: ignore
 
 
-class AttributeDocumenter(GenericAliasMixin, NewTypeMixin, SlotsMixin,  # type: ignore
-                          TypeVarMixin, RuntimeInstanceAttributeMixin,
-                          UninitializedInstanceAttributeMixin, NonDataDescriptorMixin,
-                          DocstringStripSignatureMixin, ClassLevelDocumenter):
+class AttributeDocumenter(DocstringStripSignatureMixin, ClassLevelDocumenter):  # type: ignore
     """
     Specialized Documenter subclass for attributes.
     """
@@ -2428,11 +2418,7 @@ class AttributeDocumenter(GenericAliasMixin, NewTypeMixin, SlotsMixin,  # type: 
     def add_directive_header(self, sig: str) -> None:
         super().add_directive_header(sig)
         sourcename = self.get_sourcename()
-        if self.options.annotation is SUPPRESS or self.should_suppress_directive_header():
-            pass
-        elif self.options.annotation:
-            self.add_line('   :annotation: %s' % self.options.annotation, sourcename)
-        else:
+        if not self.options.annotation:
             # obtain type annotation for this attribute
             annotations = get_type_hints(self.parent, None, self.config.autodoc_type_aliases)
             if self.objpath[-1] in annotations:
@@ -2447,6 +2433,10 @@ class AttributeDocumenter(GenericAliasMixin, NewTypeMixin, SlotsMixin,  # type: 
                     self.add_line('   :value: ' + objrepr, sourcename)
             except ValueError:
                 pass
+        elif self.options.annotation is SUPPRESS:
+            pass
+        else:
+            self.add_line('   :annotation: %s' % self.options.annotation, sourcename)
 
     def get_attribute_comment(self, parent: Any, attrname: str) -> Optional[List[str]]:
         try:
@@ -2490,9 +2480,10 @@ class AttributeDocumenter(GenericAliasMixin, NewTypeMixin, SlotsMixin,  # type: 
         # AttributeDocumenter.add_content()
         self.analyzer = None
 
-        if more_content is None:
-            more_content = StringList()
-        self.update_content(more_content)
+        if not self._datadescriptor:
+            # if it's not a data descriptor, its docstring is very probably the
+            # wrong thing to display
+            no_docstring = True
         super().add_content(more_content, no_docstring)
 
 
@@ -2525,24 +2516,6 @@ class PropertyDocumenter(DocstringStripSignatureMixin, ClassLevelDocumenter):  #
         if inspect.isabstractmethod(self.object):
             self.add_line('   :abstractmethod:', sourcename)
         self.add_line('   :property:', sourcename)
-
-
-class NewTypeAttributeDocumenter(AttributeDocumenter):
-    """
-    Specialized Documenter subclass for NewTypes.
-
-    Note: This must be invoked before MethodDocumenter because NewType is a kind of
-    function object.
-    """
-
-    objtype = 'newvarattribute'
-    directivetype = 'attribute'
-    priority = MethodDocumenter.priority + 1
-
-    @classmethod
-    def can_document_member(cls, member: Any, membername: str, isattr: bool, parent: Any
-                            ) -> bool:
-        return not isinstance(parent, ModuleDocumenter) and inspect.isNewType(member)
 
 
 def get_documenters(app: Sphinx) -> Dict[str, Type[Documenter]]:
@@ -2583,13 +2556,11 @@ def setup(app: Sphinx) -> Dict[str, Any]:
     app.add_autodocumenter(ClassDocumenter)
     app.add_autodocumenter(ExceptionDocumenter)
     app.add_autodocumenter(DataDocumenter)
-    app.add_autodocumenter(NewTypeDataDocumenter)
     app.add_autodocumenter(FunctionDocumenter)
     app.add_autodocumenter(DecoratorDocumenter)
     app.add_autodocumenter(MethodDocumenter)
     app.add_autodocumenter(AttributeDocumenter)
     app.add_autodocumenter(PropertyDocumenter)
-    app.add_autodocumenter(NewTypeAttributeDocumenter)
 
     app.add_config_value('autoclass_content', 'class', True, ENUM('both', 'class', 'init'))
     app.add_config_value('autodoc_member_order', 'alphabetical', True,
