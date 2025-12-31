@@ -8,6 +8,17 @@
     :license: BSD, see LICENSE for details.
 """
 
+import re
+import textwrap
+
+try:
+    import parser
+except ImportError:
+    # parser is not available on Jython
+    parser = None
+
+from six import PY2, text_type
+
 from functools import partial
 from importlib import import_module
 from typing import Any, Dict
@@ -98,9 +109,15 @@ class PygmentsBridge:
                 lang = 'pycon'
             else:
                 lang = 'python'
-        elif lang in ('py3', 'python3', 'default'):
+        elif lang in ('py3', 'python3'):
             if source.startswith('>>>'):
                 lang = 'pycon3'
+            elif not force:
+                # maybe Python -- try parsing it
+                if self.try_parse(source):
+                    lang = 'python3'
+                else:
+                    lang = 'none'
             else:
                 lang = 'python3'
 
@@ -125,6 +142,41 @@ class PygmentsBridge:
 
         return lexer
 
+    def try_parse(self, src):
+        # Make sure it ends in a newline
+        src += '\n'
+
+        # Ignore consistent indentation.
+        if src.lstrip('\n').startswith(' '):
+            src = textwrap.dedent(src)
+
+        # Replace "..." by a mark which is also a valid python expression
+        # (Note, the highlighter gets the original source, this is only done
+        #  to allow "..." in code and still highlight it as Python code.)
+        mark = "__highlighting__ellipsis__"
+        src = src.replace("...", mark)
+
+        # lines beginning with "..." are probably placeholders for suite
+        src = re.sub(r"(?m)^(\s*)" + mark + "(.)", r"\1" + mark + r"# \2", src)
+
+        if PY2 and isinstance(src, text_type):
+            # Non-ASCII chars will only occur in string literals
+            # and comments.  If we wanted to give them to the parser
+            # correctly, we'd have to find out the correct source
+            # encoding.  Since it may not even be given in a snippet,
+            # just replace all non-ASCII characters.
+            src = src.encode('ascii', 'replace')
+
+        if parser is None:
+            return True
+
+        try:
+            parser.suite(src)
+        except (SyntaxError, UnicodeEncodeError):
+            return False
+        else:
+            return True
+
     def highlight_block(self, source: str, lang: str, opts: Dict = None,
                         force: bool = False, location: Any = None, **kwargs: Any) -> str:
         if not isinstance(source, str):
@@ -139,13 +191,10 @@ class PygmentsBridge:
         except ErrorToken:
             # this is most probably not the selected language,
             # so let it pass unhighlighted
-            if lang == 'default':
-                pass  # automatic highlighting failed.
-            else:
-                logger.warning(__('Could not lex literal_block as "%s". '
-                                  'Highlighting skipped.'), lang,
-                               type='misc', subtype='highlighting_failure',
-                               location=location)
+            logger.warning(__('Could not lex literal_block as "%s". '
+                              'Highlighting skipped.'), lang,
+                           type='misc', subtype='highlighting_failure',
+                           location=location)
             lexer = self.get_lexer(source, 'none', opts, force, location)
             hlsource = highlight(source, lexer, formatter)
 
