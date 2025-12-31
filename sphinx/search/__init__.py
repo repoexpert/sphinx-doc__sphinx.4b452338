@@ -239,13 +239,11 @@ class IndexBuilder:
     def __init__(self, env: BuildEnvironment, lang: str, options: Dict, scoring: str) -> None:
         self.env = env
         self._titles = {}           # type: Dict[str, str]
-                                    # docname -> title
-        self._filenames = {}        # type: Dict[str, str]
-                                    # docname -> filename
+                                    # filename -> title
         self._mapping = {}          # type: Dict[str, Set[str]]
-                                    # stemmed word -> set(docname)
+                                    # stemmed word -> set(filenames)
         self._title_mapping = {}    # type: Dict[str, Set[str]]
-                                    # stemmed words in titles -> set(docname)
+                                    # stemmed words in titles -> set(filenames)
         self._stem_cache = {}       # type: Dict[str, str]
                                     # word -> stemmed word
         self._objtypes = {}         # type: Dict[Tuple[str, str], int]
@@ -359,15 +357,14 @@ class IndexBuilder:
 
     def freeze(self) -> Dict[str, Any]:
         """Create a usable data structure for serializing."""
-        docnames, titles = zip(*sorted(self._titles.items()))
-        filenames = [self._filenames.get(docname) for docname in docnames]
-        fn2index = {f: i for (i, f) in enumerate(docnames)}
+        filenames, titles = zip(*sorted(self._titles.items()))
+        fn2index = {f: i for (i, f) in enumerate(filenames)}
         terms, title_terms = self.get_terms(fn2index)
 
         objects = self.get_objects(fn2index)  # populates _objtypes
         objtypes = {v: k[0] + ':' + k[1] for (k, v) in self._objtypes.items()}
         objnames = self._objnames
-        return dict(docnames=docnames, filenames=filenames, titles=titles, terms=terms,
+        return dict(filenames=filenames, titles=titles, terms=terms,
                     objects=objects, objtypes=objtypes, objnames=objnames,
                     titleterms=title_terms, envversion=self.env.version)
 
@@ -389,10 +386,9 @@ class IndexBuilder:
         for wordnames in self._title_mapping.values():
             wordnames.intersection_update(docnames)
 
-    def feed(self, docname: str, filename: str, title: str, doctree: nodes.document) -> None:
+    def feed(self, filename: str, title: str, doctree: nodes.document) -> None:
         """Feed a doctree to the index."""
-        self._titles[docname] = title
-        self._filenames[docname] = filename
+        self._titles[filename] = title
 
         visitor = WordCollector(doctree, self.lang)
         doctree.walk(visitor)
@@ -409,18 +405,14 @@ class IndexBuilder:
         for word in visitor.found_title_words:
             stemmed_word = stem(word)
             if _filter(stemmed_word):
-                self._title_mapping.setdefault(stemmed_word, set()).add(docname)
-            elif _filter(word): # stemmer must not remove words from search index
-                self._title_mapping.setdefault(word, set()).add(docname)
+                self._title_mapping.setdefault(stemmed_word, set()).add(filename)
+            elif _filter(word):  # stemmer must not remove words from search index
+                self._title_mapping.setdefault(word, set()).add(filename)
 
         for word in visitor.found_words:
             stemmed_word = stem(word)
-            # again, stemmer must not remove words from search index
-            if not _filter(stemmed_word) and _filter(word):
-                stemmed_word = word
-            already_indexed = docname in self._title_mapping.get(stemmed_word, set())
-            if _filter(stemmed_word) and not already_indexed:
-                self._mapping.setdefault(stemmed_word, set()).add(docname)
+            if stemmed_word not in self._title_mapping and _filter(stemmed_word):
+                self._mapping.setdefault(stemmed_word, set()).add(filename)
 
     def context_for_searchtool(self) -> Dict[str, Any]:
         if self.lang.js_splitter_code:
