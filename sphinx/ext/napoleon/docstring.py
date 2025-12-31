@@ -26,6 +26,10 @@ from sphinx.util.typing import get_type_hints
 
 logger = logging.getLogger(__name__)
 
+if False:
+    # For type annotation
+    from typing import Type  # for python3.5.1
+
 _directive_regex = re.compile(r'\.\. \S+::')
 _google_section_regex = re.compile(r'^(\s|\w)+:\s*$')
 _google_typed_arg_regex = re.compile(r'(.+?)\(\s*(.*[^\s]+)\s*\)')
@@ -1103,25 +1107,15 @@ class NumpyDocstring(GoogleDocstring):
 
     def _get_location(self) -> str:
         try:
-            filepath = inspect.getfile(self._obj) if self._obj is not None else None
+            filepath = inspect.getfile(self._obj) if self._obj is not None else ""
         except TypeError:
             filepath = None
         name = self._name
 
         if filepath is None and name is None:
             return None
-        elif filepath is None:
-            filepath = ""
 
         return ":".join([filepath, "docstring of %s" % name])
-
-    def _escape_args_and_kwargs(self, name: str) -> str:
-        func = super()._escape_args_and_kwargs
-
-        if ", " in name:
-            return ", ".join(func(param) for param in name.split(", "))
-        else:
-            return func(name)
 
     def _consume_field(self, parse_type: bool = True, prefer_type: bool = False
                        ) -> Tuple[str, str, List[str]]:
