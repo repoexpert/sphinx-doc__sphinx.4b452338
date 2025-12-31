@@ -26,7 +26,6 @@ import pydoc
 import re
 import sys
 import warnings
-from gettext import NullTranslations
 from os import path
 from typing import Any, Dict, List, NamedTuple, Set, Tuple, Type, Union
 
@@ -56,12 +55,12 @@ logger = logging.getLogger(__name__)
 class DummyApplication:
     """Dummy Application class for sphinx-autogen command."""
 
-    def __init__(self, translator: NullTranslations) -> None:
+    def __init__(self) -> None:
         self.config = Config()
         self.registry = SphinxComponentRegistry()
         self.messagelog = []  # type: List[str]
         self.srcdir = "/"
-        self.translator = translator
+        self.translator = None
         self.verbosity = 0
         self._warncount = 0
         self.warningiserror = False
@@ -615,9 +614,8 @@ The format of the autosummary directive is documented in the
 def main(argv: List[str] = sys.argv[1:]) -> None:
     sphinx.locale.setlocale(locale.LC_ALL, '')
     sphinx.locale.init_console(os.path.join(package_dir, 'locale'), 'sphinx')
-    translator, _ = sphinx.locale.init([], None)
 
-    app = DummyApplication(translator)
+    app = DummyApplication()
     logging.setup(app, sys.stdout, sys.stderr)  # type: ignore
     setup_documenters(app)
     args = get_parser().parse_args(argv)
