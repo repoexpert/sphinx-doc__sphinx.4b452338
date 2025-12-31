@@ -10,11 +10,12 @@
     :license: BSD, see LICENSE for details.
 """
 
-from collections import defaultdict
-from operator import attrgetter
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, NamedTuple, Tuple, Type
+import warnings
+from collections import OrderedDict, defaultdict
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Tuple, Type
 
-from sphinx.errors import ExtensionError, SphinxError
+from sphinx.deprecation import RemovedInSphinx40Warning
+from sphinx.errors import ExtensionError
 from sphinx.locale import __
 from sphinx.util import logging
 
@@ -23,12 +24,6 @@ if TYPE_CHECKING:
 
 
 logger = logging.getLogger(__name__)
-
-
-class EventListener(NamedTuple):
-    id: int
-    handler: Callable
-    priority: int
 
 
 # List of all known core events. Maps name to arguments description.
@@ -54,10 +49,13 @@ core_events = {
 class EventManager:
     """Event manager for Sphinx."""
 
-    def __init__(self, app: "Sphinx") -> None:
+    def __init__(self, app: "Sphinx" = None) -> None:
+        if app is None:
+            warnings.warn('app argument is required for EventManager.',
+                          RemovedInSphinx40Warning)
         self.app = app
         self.events = core_events.copy()
-        self.listeners = defaultdict(list)  # type: Dict[str, List[EventListener]]
+        self.listeners = defaultdict(OrderedDict)  # type: Dict[str, Dict[int, Callable]]
         self.next_listener_id = 0
 
     def add(self, name: str) -> None:
@@ -66,25 +64,22 @@ class EventManager:
             raise ExtensionError(__('Event %r already present') % name)
         self.events[name] = ''
 
-    def connect(self, name: str, callback: Callable, priority: int) -> int:
+    def connect(self, name: str, callback: Callable) -> int:
         """Connect a handler to specific event."""
         if name not in self.events:
             raise ExtensionError(__('Unknown event name: %s') % name)
 
         listener_id = self.next_listener_id
         self.next_listener_id += 1
-        self.listeners[name].append(EventListener(listener_id, callback, priority))
+        self.listeners[name][listener_id] = callback
         return listener_id
 
     def disconnect(self, listener_id: int) -> None:
         """Disconnect a handler."""
-        for listeners in self.listeners.values():
-            for listener in listeners[:]:
-                if listener.id == listener_id:
-                    listeners.remove(listener)
+        for event in self.listeners.values():
+            event.pop(listener_id, None)
 
-    def emit(self, name: str, *args: Any,
-             allowed_exceptions: Tuple[Type[Exception], ...] = ()) -> List:
+    def emit(self, name: str, *args: Any) -> List:
         """Emit a Sphinx event."""
         try:
             logger.debug('[app] emitting event: %r%s', name, repr(args)[:100])
@@ -94,27 +89,20 @@ class EventManager:
             pass
 
         results = []
-        listeners = sorted(self.listeners[name], key=attrgetter("priority"))
-        for listener in listeners:
-            try:
-                results.append(listener.handler(self.app, *args))
-            except allowed_exceptions:
-                # pass through the errors specified as *allowed_exceptions*
-                raise
-            except SphinxError:
-                raise
-            except Exception as exc:
-                raise ExtensionError(__("Handler %r for event %r threw an exception") %
-                                     (listener.handler, name), exc) from exc
+        for callback in self.listeners[name].values():
+            if self.app is None:
+                # for compatibility; RemovedInSphinx40Warning
+                results.append(callback(*args))
+            else:
+                results.append(callback(self.app, *args))
         return results
 
-    def emit_firstresult(self, name: str, *args: Any,
-                         allowed_exceptions: Tuple[Type[Exception], ...] = ()) -> Any:
+    def emit_firstresult(self, name: str, *args: Any) -> Any:
         """Emit a Sphinx event and returns first result.
 
         This returns the result of the first handler that doesn't return ``None``.
         """
-        for result in self.emit(name, *args, allowed_exceptions=allowed_exceptions):
+        for result in self.emit(name, *args):
             if result is not None:
                 return result
         return None
