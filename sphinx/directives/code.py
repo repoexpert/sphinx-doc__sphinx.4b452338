@@ -335,7 +335,7 @@ class LiteralIncludeReader:
                         return lines[:lineno + 1]
                     else:
                         if lineno == 0:
-                            pass  # end-before ignores first line
+                            return []
                         else:
                             return lines[:lineno]
             if inclusive is True:
