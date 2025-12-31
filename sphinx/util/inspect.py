@@ -18,7 +18,7 @@ import types
 import typing
 import warnings
 from functools import partial, partialmethod
-from inspect import Parameter, isclass, ismethod, ismethoddescriptor, ismodule  # NOQA
+from inspect import isclass, ismethod, ismethoddescriptor, ismodule  # NOQA
 from io import StringIO
 from typing import Any, Callable, Dict, Mapping, Optional, Sequence, Tuple, cast
 
@@ -78,19 +78,19 @@ def getargspec(func: Callable) -> Any:
         kind = param.kind
         name = param.name
 
-        if kind is Parameter.POSITIONAL_ONLY:
+        if kind is inspect.Parameter.POSITIONAL_ONLY:
             args.append(name)
-        elif kind is Parameter.POSITIONAL_OR_KEYWORD:
+        elif kind is inspect.Parameter.POSITIONAL_OR_KEYWORD:
             args.append(name)
             if param.default is not param.empty:
                 defaults += (param.default,)  # type: ignore
-        elif kind is Parameter.VAR_POSITIONAL:
+        elif kind is inspect.Parameter.VAR_POSITIONAL:
             varargs = name
-        elif kind is Parameter.KEYWORD_ONLY:
+        elif kind is inspect.Parameter.KEYWORD_ONLY:
             kwonlyargs.append(name)
             if param.default is not param.empty:
                 kwdefaults[name] = param.default
-        elif kind is Parameter.VAR_KEYWORD:
+        elif kind is inspect.Parameter.VAR_KEYWORD:
             varkw = name
 
         if param.annotation is not param.empty:
@@ -524,7 +524,7 @@ def signature(subject: Callable, bound_method: bool = False, follow_wrapped: boo
         # https://bugs.python.org/issue33009
         if hasattr(subject, '_partialmethod'):
             parameters = []
-            return_annotation = Parameter.empty
+            return_annotation = inspect.Parameter.empty
         else:
             raise
 
@@ -649,7 +649,7 @@ def stringify_signature(sig: inspect.Signature, show_annotation: bool = True,
         # PEP-570: Separator for Positional Only Parameter: /
         args.append('/')
 
-    if (sig.return_annotation is Parameter.empty or
+    if (sig.return_annotation is inspect.Parameter.empty or
             show_annotation is False or
             show_return_annotation is False):
         return '(%s)' % ', '.join(args)
