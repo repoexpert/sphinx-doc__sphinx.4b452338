@@ -8,13 +8,18 @@
     :license: BSD, see LICENSE for details.
 """
 
-import argparse
+from __future__ import print_function
+from __future__ import absolute_import
+
 import locale
 import os
+import re
 import sys
+import optparse
 import time
 from collections import OrderedDict
 from os import path
+from io import open
 from typing import Any, Callable, Dict, List, Union
 
 # try to import readline, unix specific enhancement
@@ -398,6 +403,23 @@ def generate(d: Dict, overwrite: bool = True, silent: bool = False, templatedir:
     print()
 
 
+def usage(argv, msg=None):
+    # type: (List[unicode], unicode) -> None
+    if msg:
+        print(msg, file=sys.stderr)
+        print(file=sys.stderr)
+
+
+USAGE = """\
+Sphinx v%s
+Usage: %%prog [options] [projectdir]
+""" % __display_version__
+
+EPILOG = """\
+For more information, visit <http://sphinx-doc.org/>.
+"""
+
+
 def valid_dir(d: Dict) -> bool:
     dir = d['path']
     if not path.exists(dir):
@@ -427,124 +449,134 @@ def valid_dir(d: Dict) -> bool:
     return True
 
 
-def get_parser() -> argparse.ArgumentParser:
-    description = __(
-        "\n"
-        "Generate required files for a Sphinx project.\n"
-        "\n"
-        "sphinx-quickstart is an interactive tool that asks some questions about your\n"
-        "project and then generates a complete documentation directory and sample\n"
-        "Makefile to be used with sphinx-build.\n"
-    )
-    parser = argparse.ArgumentParser(
-        usage='%(prog)s [OPTIONS] <PROJECT_DIR>',
-        epilog=__("For more information, visit <http://sphinx-doc.org/>."),
-        description=description)
+class MyFormatter(optparse.IndentedHelpFormatter):
+    def format_usage(self, usage):  # type: ignore
+        # type: (str) -> str
+        return usage
 
-    parser.add_argument('-q', '--quiet', action='store_true', dest='quiet',
-                        default=None,
-                        help=__('quiet mode'))
-    parser.add_argument('--version', action='version', dest='show_version',
-                        version='%%(prog)s %s' % __display_version__)
-
-    parser.add_argument('path', metavar='PROJECT_DIR', default='.', nargs='?',
-                        help=__('project root'))
-
-    group = parser.add_argument_group(__('Structure options'))
-    group.add_argument('--sep', action='store_true', dest='sep', default=None,
-                       help=__('if specified, separate source and build dirs'))
-    group.add_argument('--no-sep', action='store_false', dest='sep',
-                       help=__('if specified, create build dir under source dir'))
-    group.add_argument('--dot', metavar='DOT', default='_',
-                       help=__('replacement for dot in _templates etc.'))
-
-    group = parser.add_argument_group(__('Project basic options'))
-    group.add_argument('-p', '--project', metavar='PROJECT', dest='project',
-                       help=__('project name'))
-    group.add_argument('-a', '--author', metavar='AUTHOR', dest='author',
-                       help=__('author names'))
-    group.add_argument('-v', metavar='VERSION', dest='version', default='',
-                       help=__('version of project'))
-    group.add_argument('-r', '--release', metavar='RELEASE', dest='release',
-                       help=__('release of project'))
-    group.add_argument('-l', '--language', metavar='LANGUAGE', dest='language',
-                       help=__('document language'))
-    group.add_argument('--suffix', metavar='SUFFIX', default='.rst',
-                       help=__('source file suffix'))
-    group.add_argument('--master', metavar='MASTER', default='index',
-                       help=__('master document name'))
-    group.add_argument('--epub', action='store_true', default=False,
-                       help=__('use epub'))
-
-    group = parser.add_argument_group(__('Extension options'))
-    for ext in EXTENSIONS:
-        group.add_argument('--ext-%s' % ext, action='append_const',
-                           const='sphinx.ext.%s' % ext, dest='extensions',
-                           help=__('enable %s extension') % ext)
-    group.add_argument('--extensions', metavar='EXTENSIONS', dest='extensions',
-                       action='append', help=__('enable arbitrary extensions'))
-
-    group = parser.add_argument_group(__('Makefile and Batchfile creation'))
-    group.add_argument('--makefile', action='store_true', dest='makefile', default=True,
-                       help=__('create makefile'))
-    group.add_argument('--no-makefile', action='store_false', dest='makefile',
-                       help=__('do not create makefile'))
-    group.add_argument('--batchfile', action='store_true', dest='batchfile', default=True,
-                       help=__('create batchfile'))
-    group.add_argument('--no-batchfile', action='store_false',
-                       dest='batchfile',
-                       help=__('do not create batchfile'))
-    group.add_argument('-m', '--use-make-mode', action='store_true',
-                       dest='make_mode', default=True,
-                       help=__('use make-mode for Makefile/make.bat'))
-    group.add_argument('-M', '--no-use-make-mode', action='store_false',
-                       dest='make_mode',
-                       help=__('do not use make-mode for Makefile/make.bat'))
-
-    group = parser.add_argument_group(__('Project templating'))
-    group.add_argument('-t', '--templatedir', metavar='TEMPLATEDIR',
-                       dest='templatedir',
-                       help=__('template directory for template files'))
-    group.add_argument('-d', metavar='NAME=VALUE', action='append',
-                       dest='variables',
-                       help=__('define a template variable'))
-
-    return parser
+    def format_help(self, formatter):
+        result = []
+        if self.description:
+            result.append(self.format_description(formatter))
+        if self.option_list:
+            result.append(self.format_option_help(formatter))
+        return "\n".join(result)
 
 
-def main(argv: List[str] = sys.argv[1:]) -> int:
+def main(argv=sys.argv[1:]):
     sphinx.locale.setlocale(locale.LC_ALL, '')
     sphinx.locale.init_console(os.path.join(package_dir, 'locale'), 'sphinx')
 
     if not color_terminal():
         nocolor()
 
+    parser = optparse.OptionParser(USAGE, epilog=EPILOG,
+                                   version='Sphinx v%s' % __display_version__,
+                                   formatter=MyFormatter())
+    parser.add_option('-q', '--quiet', action='store_true', dest='quiet',
+                      default=False,
+                      help='quiet mode')
+
+    group = parser.add_option_group('Structure options')
+    group.add_option('--sep', action='store_true', dest='sep',
+                     help='if specified, separate source and build dirs')
+    group.add_option('--dot', metavar='DOT', dest='dot',
+                     help='replacement for dot in _templates etc.')
+
+    group = parser.add_option_group('Project basic options')
+    group.add_option('-p', '--project', metavar='PROJECT', dest='project',
+                     help='project name')
+    group.add_option('-a', '--author', metavar='AUTHOR', dest='author',
+                     help='author names')
+    group.add_option('-v', metavar='VERSION', dest='version',
+                     help='version of project')
+    group.add_option('-r', '--release', metavar='RELEASE', dest='release',
+                     help='release of project')
+    group.add_option('-l', '--language', metavar='LANGUAGE', dest='language',
+                     help='document language')
+    group.add_option('--suffix', metavar='SUFFIX', dest='suffix',
+                     help='source file suffix')
+    group.add_option('--master', metavar='MASTER', dest='master',
+                     help='master document name')
+    group.add_option('--epub', action='store_true', dest='epub',
+                     default=False,
+                     help='use epub')
+
+    group = parser.add_option_group('Extension options')
+    for ext in EXTENSIONS:
+        group.add_option('--ext-' + ext, action='store_true',
+                         dest='ext_' + ext, default=False,
+                         help='enable %s extension' % ext)
+    group.add_option('--extensions', metavar='EXTENSIONS', dest='extensions',
+                     action='append', help='enable extensions')
+
+    group = parser.add_option_group('Makefile and Batchfile creation')
+    group.add_option('--makefile', action='store_true', dest='makefile',
+                     default=False,
+                     help='create makefile')
+    group.add_option('--no-makefile', action='store_true', dest='no_makefile',
+                     default=False,
+                     help='not create makefile')
+    group.add_option('--batchfile', action='store_true', dest='batchfile',
+                     default=False,
+                     help='create batchfile')
+    group.add_option('--no-batchfile', action='store_true', dest='no_batchfile',
+                     default=False,
+                     help='not create batchfile')
+    group.add_option('-M', '--no-use-make-mode', action='store_false', dest='make_mode',
+                     help='not use make-mode for Makefile/make.bat')
+    group.add_option('-m', '--use-make-mode', action='store_true', dest='make_mode',
+                     default=True,
+                     help='use make-mode for Makefile/make.bat')
+
+    group = parser.add_option_group('Project templating')
+    group.add_option('-t', '--templatedir', metavar='TEMPLATEDIR', dest='templatedir',
+                     help='template directory for template files')
+    group.add_option('-d', metavar='NAME=VALUE', action='append', dest='variables',
+                     help='define a template variable')
+
     # parse options
-    parser = get_parser()
     try:
-        args = parser.parse_args(argv)
+        opts, args = parser.parse_args(argv)
     except SystemExit as err:
         return err.code
 
-    d = vars(args)
+    if len(args) > 0:
+        opts.ensure_value('path', args[0])
+
+    d = vars(opts)
     # delete None or False value
-    d = {k: v for k, v in d.items() if v is not None}
+    d = dict((k, v) for k, v in d.items() if not (v is None or v is False))
+
+    # handle use of extension options
+    d['extensions'] = []
+    for ext in EXTENSIONS:
+        if d.pop('ext_' + ext, False):
+            d['extensions'].append('sphinx.ext.' + ext)
 
     # handle use of CSV-style extension values
-    d.setdefault('extensions', [])
-    for ext in d['extensions'][:]:
-        if ',' in ext:
-            d['extensions'].remove(ext)
+    if 'extensions' in d and d['extensions']:
+        extensions = d['extensions']
+        d['extensions'] = []
+        for ext in extensions:
             d['extensions'].extend(ext.split(','))
+
+    # handle --no-makefile and --no-batchfile options
+    if d.pop('no_makefile', False):
+        d['makefile'] = False
+    if d.pop('no_batchfile', False):
+        d['batchfile'] = False
 
     try:
         if 'quiet' in d:
-            if not {'project', 'author'}.issubset(d):
-                print(__('"quiet" is specified, but any of "project" or '
-                         '"author" is not specified.'))
+            if 'project' not in d:
+                usage(argv, 'Error: --project is required in quiet mode')
+                return 1
+            if 'author' not in d:
+                usage(argv, 'Error: --author is required in quiet mode')
                 return 1
 
-        if {'quiet', 'project', 'author'}.issubset(d):
+        if 'quiet' in d and 'project' in d and 'author' in d:
             # quiet mode with all required params satisfied, use default
             d.setdefault('version', '')
             d.setdefault('release', d['version'])
@@ -554,17 +586,17 @@ def main(argv: List[str] = sys.argv[1:]) -> int:
 
             if not valid_dir(d):
                 print()
-                print(bold(__('Error: specified path is not a directory, or sphinx'
-                              ' files already exist.')))
-                print(__('sphinx-quickstart only generate into a empty directory.'
-                         ' Please specify a new root path.'))
+                print(bold('Error: specified path is not a directory, or sphinx'
+                           ' files already exist.'))
+                print('sphinx-quickstart only generate into a empty directory.'
+                      ' Please specify a new root path.')
                 return 1
         else:
             ask_user(d)
     except (KeyboardInterrupt, EOFError):
         print()
         print('[Interrupted.]')
-        return 130  # 128 + SIGINT
+        return 1
 
     for variable in d.get('variables', []):
         try:
@@ -573,7 +605,7 @@ def main(argv: List[str] = sys.argv[1:]) -> int:
         except ValueError:
             print(__('Invalid template variable: %s') % variable)
 
-    generate(d, overwrite=False, templatedir=args.templatedir)
+    generate(d, templatedir=opts.templatedir)
     return 0
 
 

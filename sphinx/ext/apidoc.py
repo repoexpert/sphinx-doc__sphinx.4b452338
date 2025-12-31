@@ -14,15 +14,18 @@
     :license: BSD, see LICENSE for details.
 """
 
-import argparse
+from __future__ import print_function
+
 import glob
 import locale
 import os
 import sys
+import optparse
 from copy import copy
 from fnmatch import fnmatch
 from importlib.machinery import EXTENSION_SUFFIXES
 from os import path
+from six import binary_type
 from typing import Any, List, Tuple
 
 import sphinx.locale
@@ -268,6 +271,11 @@ def recurse_tree(rootpath: str, excludes: List[str], opts: Any,
     return toplevels
 
 
+def normalize_excludes(rootpath: str, excludes: List[str]) -> List[str]:
+    """Normalize the excluded directory list."""
+    return [path.abspath(exclude) for exclude in excludes]
+
+
 def is_excluded(root: str, excludes: List[str]) -> bool:
     """Check if the directory is in the exclude list.
 
@@ -280,128 +288,105 @@ def is_excluded(root: str, excludes: List[str]) -> bool:
     return False
 
 
-def get_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        usage='%(prog)s [OPTIONS] -o <OUTPUT_PATH> <MODULE_PATH> '
-              '[EXCLUDE_PATTERN, ...]',
-        epilog=__('For more information, visit <http://sphinx-doc.org/>.'),
-        description=__("""
-Look recursively in <MODULE_PATH> for Python modules and packages and create
-one reST file with automodule directives per package in the <OUTPUT_PATH>.
-
-The <EXCLUDE_PATTERN>s can be file and/or directory patterns that will be
-excluded from generation.
-
-Note: By default this script will not overwrite already created files."""))
-
-    parser.add_argument('--version', action='version', dest='show_version',
-                        version='%%(prog)s %s' % __display_version__)
-
-    parser.add_argument('module_path',
-                        help=__('path to module to document'))
-    parser.add_argument('exclude_pattern', nargs='*',
-                        help=__('fnmatch-style file and/or directory patterns '
-                                'to exclude from generation'))
-
-    parser.add_argument('-o', '--output-dir', action='store', dest='destdir',
-                        required=True,
-                        help=__('directory to place all output'))
-    parser.add_argument('-q', action='store_true', dest='quiet',
-                        help=__('no output on stdout, just warnings on stderr'))
-    parser.add_argument('-d', '--maxdepth', action='store', dest='maxdepth',
-                        type=int, default=4,
-                        help=__('maximum depth of submodules to show in the TOC '
-                                '(default: 4)'))
-    parser.add_argument('-f', '--force', action='store_true', dest='force',
-                        help=__('overwrite existing files'))
-    parser.add_argument('-l', '--follow-links', action='store_true',
-                        dest='followlinks', default=False,
-                        help=__('follow symbolic links. Powerful when combined '
-                                'with collective.recipe.omelette.'))
-    parser.add_argument('-n', '--dry-run', action='store_true', dest='dryrun',
-                        help=__('run the script without creating files'))
-    parser.add_argument('-e', '--separate', action='store_true',
-                        dest='separatemodules',
-                        help=__('put documentation for each module on its own page'))
-    parser.add_argument('-P', '--private', action='store_true',
-                        dest='includeprivate',
-                        help=__('include "_private" modules'))
-    parser.add_argument('--tocfile', action='store', dest='tocfile', default='modules',
-                        help=__("filename of table of contents (default: modules)"))
-    parser.add_argument('-T', '--no-toc', action='store_false', dest='tocfile',
-                        help=__("don't create a table of contents file"))
-    parser.add_argument('-E', '--no-headings', action='store_true',
-                        dest='noheadings',
-                        help=__("don't create headings for the module/package "
-                                "packages (e.g. when the docstrings already "
-                                "contain them)"))
-    parser.add_argument('-M', '--module-first', action='store_true',
-                        dest='modulefirst',
-                        help=__('put module documentation before submodule '
-                                'documentation'))
-    parser.add_argument('--implicit-namespaces', action='store_true',
-                        dest='implicit_namespaces',
-                        help=__('interpret module paths according to PEP-0420 '
-                                'implicit namespaces specification'))
-    parser.add_argument('-s', '--suffix', action='store', dest='suffix',
-                        default='rst',
-                        help=__('file suffix (default: rst)'))
-    parser.add_argument('-F', '--full', action='store_true', dest='full',
-                        help=__('generate a full project with sphinx-quickstart'))
-    parser.add_argument('-a', '--append-syspath', action='store_true',
-                        dest='append_syspath',
-                        help=__('append module_path to sys.path, used when --full is given'))
-    parser.add_argument('-H', '--doc-project', action='store', dest='header',
-                        help=__('project name (default: root module name)'))
-    parser.add_argument('-A', '--doc-author', action='store', dest='author',
-                        help=__('project author(s), used when --full is given'))
-    parser.add_argument('-V', '--doc-version', action='store', dest='version',
-                        help=__('project version, used when --full is given'))
-    parser.add_argument('-R', '--doc-release', action='store', dest='release',
-                        help=__('project release, used when --full is given, '
-                                'defaults to --doc-version'))
-
-    group = parser.add_argument_group(__('extension options'))
-    group.add_argument('--extensions', metavar='EXTENSIONS', dest='extensions',
-                       action='append', help=__('enable arbitrary extensions'))
-    for ext in EXTENSIONS:
-        group.add_argument('--ext-%s' % ext, action='append_const',
-                           const='sphinx.ext.%s' % ext, dest='extensions',
-                           help=__('enable %s extension') % ext)
-
-    group = parser.add_argument_group(__('Project templating'))
-    group.add_argument('-t', '--templatedir', metavar='TEMPLATEDIR',
-                       dest='templatedir',
-                       help=__('template directory for template files'))
-
-    return parser
-
-
 def main(argv: List[str] = sys.argv[1:]) -> int:
     """Parse and check the command line arguments."""
-    sphinx.locale.setlocale(locale.LC_ALL, '')
-    sphinx.locale.init_console(os.path.join(package_dir, 'locale'), 'sphinx')
+    parser = optparse.OptionParser(
+        usage="""\
+usage: %prog [options] -o <output_path> <module_path> [exclude_pattern, ...]
 
-    parser = get_parser()
-    args = parser.parse_args(argv)
+Look recursively in <module_path> for Python modules and packages and create
+one reST file with automodule directives per package in the <output_path>.
 
-    rootpath = path.abspath(args.module_path)
+The <exclude_pattern>s can be file and/or directory patterns that will be
+excluded from generation.
 
-    # normalize opts
+Note: By default this script will not overwrite already created files.""")
 
-    if args.header is None:
-        args.header = rootpath.split(path.sep)[-1]
-    if args.suffix.startswith('.'):
-        args.suffix = args.suffix[1:]
+    parser.add_option('-o', '--output-dir', action='store', dest='destdir',
+                      help='Directory to place all output', default='')
+    parser.add_option('-d', '--maxdepth', action='store', dest='maxdepth',
+                      help='Maximum depth of submodules to show in the TOC '
+                      '(default: 4)', type='int', default=4)
+    parser.add_option('-f', '--force', action='store_true', dest='force',
+                      help='Overwrite existing files')
+    parser.add_option('-l', '--follow-links', action='store_true',
+                      dest='followlinks', default=False,
+                      help='Follow symbolic links. Powerful when combined '
+                      'with collective.recipe.omelette.')
+    parser.add_option('-n', '--dry-run', action='store_true', dest='dryrun',
+                      help='Run the script without creating files')
+    parser.add_option('-e', '--separate', action='store_true',
+                      dest='separatemodules',
+                      help='Put documentation for each module on its own page')
+    parser.add_option('-P', '--private', action='store_true',
+                      dest='includeprivate',
+                      help='Include "_private" modules')
+    parser.add_option('-T', '--no-toc', action='store_true', dest='notoc',
+                      help="Don't create a table of contents file")
+    parser.add_option('-E', '--no-headings', action='store_true',
+                      dest='noheadings',
+                      help="Don't create headings for the module/package "
+                           'packages (e.g. when the docstrings already contain '
+                           'them)')
+    parser.add_option('-M', '--module-first', action='store_true',
+                      dest='modulefirst',
+                      help='Put module documentation before submodule '
+                      'documentation')
+    parser.add_option('--implicit-namespaces', action='store_true',
+                      dest='implicit_namespaces',
+                      help='Interpret module paths according to PEP-0420 '
+                           'implicit namespaces specification')
+    parser.add_option('-s', '--suffix', action='store', dest='suffix',
+                      help='file suffix (default: rst)', default='rst')
+    parser.add_option('-F', '--full', action='store_true', dest='full',
+                      help='Generate a full project with sphinx-quickstart')
+    parser.add_option('-a', '--append-syspath', action='store_true',
+                      dest='append_syspath',
+                      help='Append module_path to sys.path, used when --full is given')
+    parser.add_option('-H', '--doc-project', action='store', dest='header',
+                      help='Project name (default: root module name)')
+    parser.add_option('-A', '--doc-author', action='store', dest='author',
+                      type='str',
+                      help='Project author(s), used when --full is given')
+    parser.add_option('-V', '--doc-version', action='store', dest='version',
+                      help='Project version, used when --full is given')
+    parser.add_option('-R', '--doc-release', action='store', dest='release',
+                      help='Project release, used when --full is given, '
+                      'defaults to --doc-version')
+    parser.add_option('--version', action='store_true', dest='show_version',
+                      help='Show version information and exit')
+    group = parser.add_option_group('Extension options')
+    for ext in EXTENSIONS:
+        group.add_option('--ext-' + ext, action='store_true',
+                         dest='ext_' + ext, default=False,
+                         help='enable %s extension' % ext)
+
+    (opts, args) = parser.parse_args(argv)
+
+    if opts.show_version:
+        print('Sphinx (sphinx-apidoc) %s' % __display_version__)
+        return 0
+
+    if not args:
+        parser.error('A package path is required.')
+
+    rootpath, excludes = args[0], args[1:]
+    if not opts.destdir:
+        parser.error('An output directory is required.')
+    if opts.header is None:
+        opts.header = path.abspath(rootpath).split(path.sep)[-1]
+    if opts.suffix.startswith('.'):
+        opts.suffix = opts.suffix[1:]
     if not path.isdir(rootpath):
-        print(__('%s is not a directory.') % rootpath, file=sys.stderr)
+        print('%s is not a directory.' % rootpath, file=sys.stderr)
         sys.exit(1)
-    if not args.dryrun:
-        ensuredir(args.destdir)
-    excludes = [path.abspath(exclude) for exclude in args.exclude_pattern]
-    modules = recurse_tree(rootpath, excludes, args, args.templatedir)
-
-    if args.full:
+    if not path.isdir(opts.destdir):
+        if not opts.dryrun:
+            os.makedirs(opts.destdir)
+    rootpath = path.abspath(rootpath)
+    excludes = normalize_excludes(rootpath, excludes)
+    modules = recurse_tree(rootpath, excludes, opts)
+    if opts.full:
         from sphinx.cmd import quickstart as qs
         modules.sort()
         prev_module = ''
@@ -411,44 +396,45 @@ def main(argv: List[str] = sys.argv[1:]) -> int:
                 continue
             prev_module = module
             text += '   %s\n' % module
-        d = {
-            'path': args.destdir,
-            'sep': False,
-            'dot': '_',
-            'project': args.header,
-            'author': args.author or 'Author',
-            'version': args.version or '',
-            'release': args.release or args.version or '',
-            'suffix': '.' + args.suffix,
-            'master': 'index',
-            'epub': True,
-            'extensions': ['sphinx.ext.autodoc', 'sphinx.ext.viewcode',
-                           'sphinx.ext.todo'],
-            'makefile': True,
-            'batchfile': True,
-            'make_mode': True,
-            'mastertocmaxdepth': args.maxdepth,
-            'mastertoctree': text,
-            'language': 'en',
-            'module_path': rootpath,
-            'append_syspath': args.append_syspath,
-        }
-        if args.extensions:
-            d['extensions'].extend(args.extensions)
-        if args.quiet:
-            d['quiet'] = True
+        d = dict(
+            path=opts.destdir,
+            sep=False,
+            dot='_',
+            project=opts.header,
+            author=opts.author or 'Author',
+            version=opts.version or '',
+            release=opts.release or opts.version or '',
+            suffix='.' + opts.suffix,
+            master='index',
+            epub=True,
+            ext_autodoc=True,
+            ext_viewcode=True,
+            ext_todo=True,
+            makefile=True,
+            batchfile=True,
+            mastertocmaxdepth=opts.maxdepth,
+            mastertoctree=text,
+            language='en',
+            module_path=rootpath,
+            append_syspath=opts.append_syspath,
+        )
+        enabled_exts = {'ext_' + ext: getattr(opts, 'ext_' + ext)
+                        for ext in EXTENSIONS if getattr(opts, 'ext_' + ext)}
+        d.update(enabled_exts)
 
-        for ext in d['extensions'][:]:
-            if ',' in ext:
-                d['extensions'].remove(ext)
-                d['extensions'].extend(ext.split(','))
+        if isinstance(opts.header, binary_type):
+            d['project'] = d['project'].decode('utf-8')
+        if isinstance(opts.author, binary_type):
+            d['author'] = d['author'].decode('utf-8')
+        if isinstance(opts.version, binary_type):
+            d['version'] = d['version'].decode('utf-8')
+        if isinstance(opts.release, binary_type):
+            d['release'] = d['release'].decode('utf-8')
 
-        if not args.dryrun:
-            qs.generate(d, silent=True, overwrite=args.force,
-                        templatedir=args.templatedir)
-    elif args.tocfile:
-        create_modules_toc_file(modules, args, args.tocfile, args.templatedir)
-
+        if not opts.dryrun:
+            qs.generate(d, silent=True, overwrite=opts.force)
+    elif not opts.notoc:
+        create_modules_toc_file(modules, opts)
     return 0
 
 
