@@ -29,14 +29,6 @@ def filter_whitespace(code: str) -> str:
     return code.replace('\f', ' ')  # replace FF (form feed) with whitespace
 
 
-def get_assign_targets(node: ast.AST) -> List[ast.expr]:
-    """Get list of targets from Assign and AnnAssign node."""
-    if isinstance(node, ast.Assign):
-        return node.targets
-    else:
-        return [node.target]  # type: ignore
-
-
 def get_lvar_names(node: ast.AST, self: ast.arg = None) -> List[str]:
     """Convert assignment-AST to variable names.
 
@@ -349,8 +341,7 @@ class VariableCommentPicker(ast.NodeVisitor):
     def visit_Assign(self, node: ast.Assign) -> None:
         """Handles Assign node and pick up a variable comment."""
         try:
-            targets = get_assign_targets(node)
-            varnames = sum([get_lvar_names(t, self=self.get_self()) for t in targets], [])  # type: List[str]  # NOQA
+            varnames = sum([get_lvar_names(t, self=self.get_self()) for t in node.targets], [])
             current_line = self.get_line(node.lineno)
         except TypeError:
             return  # this assignment is not new definition!
@@ -394,19 +385,14 @@ class VariableCommentPicker(ast.NodeVisitor):
         for varname in varnames:
             self.add_entry(varname)
 
-    def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
-        """Handles AnnAssign node and pick up a variable comment."""
-        self.visit_Assign(node)  # type: ignore
-
     def visit_Expr(self, node: ast.Expr) -> None:
         """Handles Expr node and pick up a comment if string."""
-        if (isinstance(self.previous, (ast.Assign, ast.AnnAssign)) and
+        if (isinstance(self.previous, ast.Assign) and
                 isinstance(node.value, ast.Str)):
             try:
-                targets = get_assign_targets(self.previous)
-                varnames = get_lvar_names(targets[0], self.get_self())
+                varnames = get_lvar_names(self.previous.targets[0], self.get_self())
                 for varname in varnames:
-                    if isinstance(node.value.s, str):
+                    if isinstance(node.value.s, text_type):
                         docstring = node.value.s
                     else:
                         docstring = node.value.s.decode(self.encoding or 'utf-8')
