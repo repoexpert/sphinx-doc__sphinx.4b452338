@@ -1221,22 +1221,6 @@ class NumpyDocstring(GoogleDocstring):
             items.append((name, list(rest), role))
             del rest[:]
 
-        def translate(func, description, role):
-            translations = self._config.napoleon_type_aliases
-            if role is not None or not translations:
-                return func, description, role
-
-            translated = translations.get(func, func)
-            match = self._name_rgx.match(translated)
-            if not match:
-                return translated, description, role
-
-            groups = match.groupdict()
-            role = groups["role"]
-            new_func = groups["name"] or groups["name2"]
-
-            return new_func, description, role
-
         current_func = None
         rest = []  # type: List[str]
 
@@ -1267,19 +1251,37 @@ class NumpyDocstring(GoogleDocstring):
         if not items:
             return []
 
-        # apply type aliases
-        items = [
-            translate(func, description, role)
-            for func, description, role in items
-        ]
-
+        roles = {
+            'method': 'meth',
+            'meth': 'meth',
+            'function': 'func',
+            'func': 'func',
+            'class': 'class',
+            'exception': 'exc',
+            'exc': 'exc',
+            'object': 'obj',
+            'obj': 'obj',
+            'module': 'mod',
+            'mod': 'mod',
+            'data': 'data',
+            'constant': 'const',
+            'const': 'const',
+            'attribute': 'attr',
+            'attr': 'attr'
+        }
+        if self._what is None:
+            func_role = 'obj'
+        else:
+            func_role = roles.get(self._what, '')
         lines = []  # type: List[str]
         last_had_desc = True
-        for name, desc, role in items:
+        for func, desc, role in items:
             if role:
-                link = ':%s:`%s`' % (role, name)
+                link = ':%s:`%s`' % (role, func)
+            elif func_role:
+                link = ':%s:`%s`' % (func_role, func)
             else:
-                link = ':obj:`%s`' % name
+                link = "`%s`_" % func
             if desc or last_had_desc:
                 lines += ['']
                 lines += [link]
