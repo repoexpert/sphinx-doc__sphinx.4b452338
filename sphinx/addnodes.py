@@ -44,7 +44,7 @@ class document(nodes.document):
         return ret
 
 
-class translatable(nodes.Node):
+class translatable:
     """Node which supports translation.
 
     The translation goes forward with following steps:

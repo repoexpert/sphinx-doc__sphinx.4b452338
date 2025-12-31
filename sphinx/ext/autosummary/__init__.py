@@ -167,7 +167,7 @@ def autosummary_table_visit_html(self: HTMLTranslator, node: autosummary_table) 
 _app = None  # type: Sphinx
 
 
-class FakeDirective(DocumenterBridge):
+class FakeDirective:
     def __init__(self) -> None:
         settings = Struct(tab_width=8)
         document = Struct(settings=settings)
