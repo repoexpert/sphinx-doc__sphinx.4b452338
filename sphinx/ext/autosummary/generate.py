@@ -104,12 +104,6 @@ def _simple_warn(msg: str) -> None:
     print('WARNING: ' + msg, file=sys.stderr)
 
 
-def _underline(title: str, line: str = '=') -> str:
-    if '\n' in title:
-        raise ValueError('Can only underline single lines')
-    return title + '\n' + line * len(title)
-
-
 class AutosummaryRenderer:
     """A helper class for rendering."""
 
@@ -127,9 +121,6 @@ class AutosummaryRenderer:
                                       system_templates_path)
 
         self.env = SandboxedEnvironment(loader=loader)
-        self.env.filters['escape'] = rst.escape
-        self.env.filters['e'] = rst.escape
-        self.env.filters['underline'] = _underline
 
         if isinstance(app, (Sphinx, DummyApplication)):
             if app.translator:
