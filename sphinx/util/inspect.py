@@ -436,14 +436,6 @@ def object_description(object: Any) -> str:
             pass  # Cannot sort set values, fall back to generic repr
         else:
             return "{%s}" % ", ".join(object_description(x) for x in sorted_values)
-    if isinstance(object, frozenset):
-        try:
-            sorted_values = sorted(object)
-        except TypeError:
-            pass  # Cannot sort frozenset values, fall back to generic repr
-        else:
-            return "frozenset({%s})" % ", ".join(object_description(x)
-                                                 for x in sorted_values)
     try:
         s = repr(object)
     except Exception as exc:
