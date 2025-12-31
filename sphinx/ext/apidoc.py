@@ -44,6 +44,7 @@ else:
     ]
 
 PY_SUFFIXES = ('.py', '.pyx') + tuple(EXTENSION_SUFFIXES)
+INITPY = '__init__.py'
 
 template_dir = path.join(package_dir, 'templates', 'apidoc')
 
@@ -119,9 +120,9 @@ def create_package_file(root: str, master_package: str, subroot: str, py_files: 
                    for pkgname in subs
                    if not is_skipped_package(path.join(root, pkgname), opts, excludes)]
     # build a list of sub modules
-    submodules = [sub.split('.')[0] for sub in py_files
-                  if not is_skipped_module(path.join(root, sub), opts, excludes) and
-                  not is_initpy(sub)]
+    submodules = [path.splitext(sub)[0] for sub in py_files
+                  if not shall_skip(path.join(root, sub), opts, excludes) and
+                  sub != INITPY]
     submodules = [module_join(master_package, subroot, modname)
                   for modname in submodules]
     options = copy(OPTIONS)
@@ -188,16 +189,8 @@ def is_skipped_package(dirname: str, opts: Any, excludes: List[str] = []) -> boo
         return False
 
 
-def is_skipped_module(filename: str, opts: Any, excludes: List[str]) -> bool:
-    """Check if we want to skip this module."""
-    if not path.exists(filename):
-        # skip if the file doesn't exist
-        return True
-    elif path.basename(filename).startswith('_') and not opts.includeprivate:
-        # skip if the module has a "private" name
-        return True
-    else:
-        return False
+def shall_skip(module, opts, excludes=[]):
+    return False
 
 
 def recurse_tree(rootpath: str, excludes: List[str], opts: Any,
@@ -260,9 +253,9 @@ def recurse_tree(rootpath: str, excludes: List[str], opts: Any,
             # if we are at the root level, we don't require it to be a package
             assert root == rootpath and root_package is None
             for py_file in py_files:
-                if not is_skipped_module(path.join(rootpath, py_file), opts, excludes):
-                    module = py_file.split('.')[0]
-                    create_module_file(root_package, module, opts, user_template_dir)
+                if not shall_skip(path.join(rootpath, py_file), opts):
+                    module = path.splitext(py_file)[0]
+                    create_module_file(root_package, module, opts)
                     toplevels.append(module)
 
     return toplevels
