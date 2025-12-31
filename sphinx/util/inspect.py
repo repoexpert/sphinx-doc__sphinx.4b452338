@@ -419,16 +419,6 @@ def safe_getattr(obj: Any, name: str, *defargs: Any) -> Any:
 
 def object_description(object: Any) -> str:
     """A repr() implementation that returns text safe to use in reST context."""
-    if isinstance(object, dict):
-        try:
-            sorted_keys = sorted(object)
-        except Exception:
-            pass  # Cannot sort dict keys, fall back to generic repr
-        else:
-            items = ("%s: %s" %
-                     (object_description(key), object_description(object[key]))
-                     for key in sorted_keys)
-            return "{%s}" % ", ".join(items)
     if isinstance(object, set):
         try:
             sorted_values = sorted(object)
