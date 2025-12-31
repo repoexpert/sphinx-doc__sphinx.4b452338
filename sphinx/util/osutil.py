@@ -68,9 +68,15 @@ def relative_uri(base: str, to: str) -> str:
     return ('..' + SEP) * (len(b2) - 1) + SEP.join(t2)
 
 
-def ensuredir(path: str) -> None:
+def ensuredir(path):
     """Ensure that a path exists."""
-    os.makedirs(path, exist_ok=True)
+    try:
+        os.makedirs(path)
+    except OSError as err:
+        # 0 for Jython/Win32
+        from errno import EEXIST
+        if err.errno not in [0, EEXIST]:
+            raise
 
 
 def mtimes_of_files(dirnames: List[str], suffix: str) -> Iterator[float]:
