@@ -25,40 +25,33 @@ import pkgutil
 import pydoc
 import re
 import sys
-import warnings
 from gettext import NullTranslations
 from os import path
 from typing import Any, Dict, List, NamedTuple, Set, Tuple, Type, Union
 
-from jinja2 import TemplateNotFound
+from jinja2 import FileSystemLoader, TemplateNotFound
 from jinja2.sandbox import SandboxedEnvironment
 
 import sphinx.locale
 from sphinx import __display_version__, package_dir
-from sphinx.application import Sphinx
 from sphinx.builders import Builder
-from sphinx.config import Config
 from sphinx.deprecation import RemovedInSphinx50Warning
-from sphinx.ext.autodoc import Documenter
 from sphinx.ext.autodoc.importer import import_module
 from sphinx.ext.autosummary import get_documenter, import_by_name, import_ivar_by_name
+from sphinx.jinja2glue import BuiltinTemplateLoader
 from sphinx.locale import __
 from sphinx.pycode import ModuleAnalyzer, PycodeError
 from sphinx.registry import SphinxComponentRegistry
-from sphinx.util import logging, rst, split_full_qualified_name
 from sphinx.util.inspect import safe_getattr
 from sphinx.util.osutil import ensuredir
-from sphinx.util.template import SphinxTemplateLoader
-
-logger = logging.getLogger(__name__)
+from sphinx.util.rst import escape as rst_escape
 
 
 class DummyApplication:
     """Dummy Application class for sphinx-autogen command."""
 
     def __init__(self, translator: NullTranslations) -> None:
-        self.config = Config()
-        self.registry = SphinxComponentRegistry()
+        self.config = {}  # type: Dict[str, Any]
         self.messagelog = []  # type: List[str]
         self.srcdir = "/"
         self.translator = translator
@@ -66,9 +59,8 @@ class DummyApplication:
         self._warncount = 0
         self.warningiserror = False
 
-        self.config.add('autosummary_context', {}, True, None)
-        self.config.add('autosummary_filename_map', {}, True, None)
-        self.config.init_values()
+        self.config['autosummary_context'] = {}
+        self.config['autosummary_filename_map'] = {}
 
     def emit_firstresult(self, *args: Any) -> None:
         pass
@@ -85,12 +77,11 @@ def setup_documenters(app: Any) -> None:
     from sphinx.ext.autodoc import (AttributeDocumenter, ClassDocumenter, DataDocumenter,
                                     DecoratorDocumenter, ExceptionDocumenter,
                                     FunctionDocumenter, MethodDocumenter, ModuleDocumenter,
-                                    NewTypeAttributeDocumenter, NewTypeDataDocumenter,
                                     PropertyDocumenter)
     documenters = [
         ModuleDocumenter, ClassDocumenter, ExceptionDocumenter, DataDocumenter,
-        FunctionDocumenter, MethodDocumenter, NewTypeAttributeDocumenter,
-        NewTypeDataDocumenter, AttributeDocumenter, DecoratorDocumenter, PropertyDocumenter,
+        FunctionDocumenter, MethodDocumenter, AttributeDocumenter, DecoratorDocumenter,
+        PropertyDocumenter,
     ]  # type: List[Type[Documenter]]
     for documenter in documenters:
         app.registry.add_documenter(documenter.objtype, documenter)
@@ -108,61 +99,6 @@ def _underline(title: str, line: str = '=') -> str:
     if '\n' in title:
         raise ValueError('Can only underline single lines')
     return title + '\n' + line * len(title)
-
-
-class AutosummaryRenderer:
-    """A helper class for rendering."""
-
-    def __init__(self, app: Union[Builder, Sphinx], template_dir: str = None) -> None:
-        if isinstance(app, Builder):
-            warnings.warn('The first argument for AutosummaryRenderer has been '
-                          'changed to Sphinx object',
-                          RemovedInSphinx50Warning, stacklevel=2)
-        if template_dir:
-            warnings.warn('template_dir argument for AutosummaryRenderer is deprecated.',
-                          RemovedInSphinx50Warning, stacklevel=2)
-
-        system_templates_path = [os.path.join(package_dir, 'ext', 'autosummary', 'templates')]
-        loader = SphinxTemplateLoader(app.srcdir, app.config.templates_path,
-                                      system_templates_path)
-
-        self.env = SandboxedEnvironment(loader=loader)
-        self.env.filters['escape'] = rst.escape
-        self.env.filters['e'] = rst.escape
-        self.env.filters['underline'] = _underline
-
-        if isinstance(app, (Sphinx, DummyApplication)):
-            if app.translator:
-                self.env.add_extension("jinja2.ext.i18n")
-                self.env.install_gettext_translations(app.translator)
-        elif isinstance(app, Builder):
-            if app.app.translator:
-                self.env.add_extension("jinja2.ext.i18n")
-                self.env.install_gettext_translations(app.app.translator)
-
-    def exists(self, template_name: str) -> bool:
-        """Check if template file exists."""
-        warnings.warn('AutosummaryRenderer.exists() is deprecated.',
-                      RemovedInSphinx50Warning, stacklevel=2)
-        try:
-            self.env.get_template(template_name)
-            return True
-        except TemplateNotFound:
-            return False
-
-    def render(self, template_name: str, context: Dict) -> str:
-        """Render a template file."""
-        try:
-            template = self.env.get_template(template_name)
-        except TemplateNotFound:
-            try:
-                # objtype is given as template_name
-                template = self.env.get_template('autosummary/%s.rst' % template_name)
-            except TemplateNotFound:
-                # fallback to base.rst
-                template = self.env.get_template('autosummary/base.rst')
-
-        return template.render(context)
 
 
 # -- Generating output ---------------------------------------------------------
@@ -219,7 +155,7 @@ class ModuleScanner:
 
 
 def generate_autosummary_content(name: str, obj: Any, parent: Any,
-                                 template: AutosummaryRenderer, template_name: str,
+                                 template_name: str,
                                  imported_members: bool, app: Any,
                                  recursive: bool, context: Dict,
                                  modname: str = None, qualname: str = None) -> str:
@@ -319,7 +255,7 @@ def generate_autosummary_content(name: str, obj: Any, parent: Any,
             get_members(obj, {'attribute', 'property'})
 
     if modname is None or qualname is None:
-        modname, qualname = split_full_qualified_name(name)
+        modname, qualname = name.split('.', 1)
 
     if doc.objtype in ('method', 'attribute', 'property'):
         ns['class'] = qualname.rsplit(".", 1)[0]
@@ -337,10 +273,7 @@ def generate_autosummary_content(name: str, obj: Any, parent: Any,
     ns['objtype'] = doc.objtype
     ns['underline'] = len(name) * '='
 
-    if template_name:
-        return template.render(template_name, ns)
-    else:
-        return template.render(doc.objtype, ns)
+    return ns
 
 
 def generate_autosummary_docs(sources: List[str], output_dir: str = None,
@@ -368,7 +301,25 @@ def generate_autosummary_docs(sources: List[str], output_dir: str = None,
     if base_path is not None:
         sources = [os.path.join(base_path, filename) for filename in sources]
 
-    template = AutosummaryRenderer(app)
+    # create our own templating environment
+    template_dirs = [os.path.join(package_dir, 'ext',
+                                  'autosummary', 'templates')]
+
+    template_loader = None  # type: Union[BuiltinTemplateLoader, FileSystemLoader]
+    if builder is not None:
+        # allow the user to override the templates
+        template_loader = BuiltinTemplateLoader()
+        template_loader.init(builder, dirs=template_dirs)
+    else:
+        if template_dir:
+            template_dirs.insert(0, template_dir)
+        template_loader = FileSystemLoader(template_dirs)
+    template_env = SandboxedEnvironment(loader=template_loader)
+    template_env.filters['underline'] = _underline
+
+    # replace the builtin html filters
+    template_env.filters['escape'] = rst_escape
+    template_env.filters['e'] = rst_escape
 
     # read
     items = find_autosummary_in_files(sources)
@@ -377,7 +328,7 @@ def generate_autosummary_docs(sources: List[str], output_dir: str = None,
     new_files = []
 
     if app:
-        filename_map = app.config.autosummary_filename_map
+        filename_map = app.config['autosummary_filename_map']
     else:
         filename_map = {}
 
@@ -403,29 +354,38 @@ def generate_autosummary_docs(sources: List[str], output_dir: str = None,
                 logger.warning(__('[autosummary] failed to import %r: %s') % (entry.name, e))
                 continue
 
-        context = {}
-        if app:
-            context.update(app.config.autosummary_context)
+        fn = os.path.join(path, filename_map.get(name, name) + suffix)
 
-        content = generate_autosummary_content(name, obj, parent, template, entry.template,
-                                               imported_members, app, entry.recursive, context,
-                                               modname, qualname)
+        # skip generating file if exists and not overwritten
+        if os.path.isfile(fn) and not overwrite:
+            continue
 
-        filename = os.path.join(path, filename_map.get(name, name) + suffix)
-        if os.path.isfile(filename):
-            with open(filename, encoding=encoding) as f:
-                old_content = f.read()
+        with open(fn, 'w') as f:
+            doc = get_documenter(app, obj, parent)
 
-            if content == old_content:
-                continue
-            elif overwrite:  # content has changed
-                with open(filename, 'w', encoding=encoding) as f:
-                    f.write(content)
-                new_files.append(filename)
-        else:
-            with open(filename, 'w', encoding=encoding) as f:
-                f.write(content)
-            new_files.append(filename)
+            template_name = entry.template
+
+            if template_name is not None:
+                template = template_env.get_template(template_name)
+            else:
+                try:
+                    template = template_env.get_template('autosummary/%s.rst'
+                                                         % doc.objtype)
+                except TemplateNotFound:
+                    template = template_env.get_template('autosummary/base.rst')
+
+            context = {}
+            if app:
+                context.update(app.config['autosummary_context'])
+
+            ns = generate_autosummary_content(name, obj, parent, template_name,
+                                              imported_members, app, entry.recursive, context,
+                                              modname, qualname)
+
+            rendered = template.render(**ns)
+            f.write(rendered)
+
+        new_files.append(fn)
 
     # descend recursively to new files
     if new_files:
@@ -618,15 +578,13 @@ def main(argv: List[str] = sys.argv[1:]) -> None:
     translator, _ = sphinx.locale.init([], None)
 
     app = DummyApplication(translator)
-    logging.setup(app, sys.stdout, sys.stderr)  # type: ignore
+    # logging.setup(app, sys.stdout, sys.stderr)  # type: ignore
     setup_documenters(app)
     args = get_parser().parse_args(argv)
 
-    if args.templates:
-        app.config.templates_path.append(path.abspath(args.templates))
-
     generate_autosummary_docs(args.source_file, args.output_dir,
                               '.' + args.suffix,
+                              template_dir=args.templates,
                               imported_members=args.imported_members,
                               app=app)
 
