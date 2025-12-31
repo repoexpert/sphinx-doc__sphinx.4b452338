@@ -78,12 +78,6 @@ def get_type_hints(obj: Any, globalns: Dict = None, localns: Dict = None) -> Dic
         return {}
 
 
-def is_system_TypeVar(typ: Any) -> bool:
-    """Check *typ* is system defined TypeVar."""
-    modname = getattr(typ, '__module__', '')
-    return modname == 'typing' and isinstance(typ, TypeVar)
-
-
 def restify(cls: Optional["Type"]) -> str:
     """Convert python class to a reST reference."""
     from sphinx.util import inspect  # lazy loading
@@ -315,8 +309,7 @@ def _stringify_py37(annotation: Any) -> str:
             return '%s[[%s], %s]' % (qualname, args, returns)
         elif str(annotation).startswith('typing.Annotated'):  # for py39+
             return stringify(annotation.__args__[0])
-        elif all(is_system_TypeVar(a) for a in annotation.__args__):
-            # Suppress arguments if all system defined TypeVars (ex. Dict[KT, VT])
+        elif getattr(annotation, '_special', False):
             return qualname
         else:
             args = ', '.join(stringify(a) for a in annotation.__args__)
