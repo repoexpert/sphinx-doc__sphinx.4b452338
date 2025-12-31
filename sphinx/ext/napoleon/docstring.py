@@ -256,7 +256,10 @@ class GoogleDocstring:
                 _name = match.group(1).strip()
                 _type = match.group(2)
 
-        _name = self._escape_args_and_kwargs(_name)
+        if _name[:2] == '**':
+            _name = r'\*\*'+_name[2:]
+        elif _name[:1] == '*':
+            _name = r'\*'+_name[1:]
 
         if prefer_type and not _type:
             _type, _name = _name, _type
@@ -1131,7 +1134,6 @@ class NumpyDocstring(GoogleDocstring):
         else:
             _name, _type = line, ''
         _name, _type = _name.strip(), _type.strip()
-        _name = self._escape_args_and_kwargs(_name)
 
         if parse_type and not _type:
             _type = self._lookup_annotation(_name)
