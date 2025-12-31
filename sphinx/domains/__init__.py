@@ -395,7 +395,3 @@ class Domain:
         """Get type of enumerable nodes (experimental)."""
         enum_node_type, _ = self.enumerable_nodes.get(node.__class__, (None, None))
         return enum_node_type
-
-    def get_full_qualified_name(self, node: Element) -> str:
-        """Return full qualified name for given node."""
-        return None
