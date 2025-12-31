@@ -316,13 +316,13 @@ class IndexBuilder:
         for domainname, domain in sorted(self.env.domains.items()):
             for fullname, dispname, type, docname, anchor, prio in \
                     sorted(domain.get_objects()):
+                # XXX use dispname?
                 if docname not in fn2index:
                     continue
                 if prio < 0:
                     continue
                 fullname = html.escape(fullname)
-                dispname = html.escape(dispname)
-                prefix, _, name = dispname.rpartition('.')
+                prefix, _, name = fullname.rpartition('.')
                 pdict = rv.setdefault(prefix, {})
                 try:
                     typeindex = otypes[domainname, type]
