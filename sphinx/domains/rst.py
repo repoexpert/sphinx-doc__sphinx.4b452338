@@ -81,10 +81,7 @@ def parse_directive(d: str) -> Tuple[str, str]:
     if not m:
         return (dir, '')
     parsed_dir, parsed_args = m.groups()
-    if parsed_args.strip():
-        return (parsed_dir.strip(), ' ' + parsed_args.strip())
-    else:
-        return (parsed_dir.strip(), '')
+    return (parsed_dir.strip(), ' ' + parsed_args.strip())
 
 
 class ReSTDirective(ReSTMarkup):
