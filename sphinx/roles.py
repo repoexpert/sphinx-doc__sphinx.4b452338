@@ -270,57 +270,22 @@ class MenuSelection(GUILabel):
 
 
 _litvar_re = re.compile('{([^}]+)}')
-parens_re = re.compile(r'(\\*{|\\*})')
 
 
 class EmphasizedLiteral(SphinxRole):
-    parens_re = re.compile(r'(\\\\|\\{|\\}|{|})')
-
     def run(self) -> Tuple[List[Node], List[system_message]]:
-        children = self.parse(self.text)
-        node = nodes.literal(self.rawtext, '', *children,
-                             role=self.name.lower(), classes=[self.name])
-
-        return [node], []
-
-    def parse(self, text: str) -> List[Node]:
-        result = []  # type: List[Node]
-
-        stack = ['']
-        for part in self.parens_re.split(text):
-            if part == '\\\\':  # escaped backslash
-                stack[-1] += '\\'
-            elif part == '{':
-                if len(stack) >= 2 and stack[-2] == "{":  # nested
-                    stack[-1] += "{"
-                else:
-                    # start emphasis
-                    stack.append('{')
-                    stack.append('')
-            elif part == '}':
-                if len(stack) == 3 and stack[1] == "{" and len(stack[2]) > 0:
-                    # emphasized word found
-                    if stack[0]:
-                        result.append(nodes.Text(stack[0], stack[0]))
-                    result.append(nodes.emphasis(stack[2], stack[2]))
-                    stack = ['']
-                else:
-                    # emphasized word not found; the rparen is not a special symbol
-                    stack.append('}')
-                    stack = [''.join(stack)]
-            elif part == '\\{':  # escaped left-brace
-                stack[-1] += '{'
-            elif part == '\\}':  # escaped right-brace
-                stack[-1] += '}'
-            else:  # others (containing escaped braces)
-                stack[-1] += part
-
-        if ''.join(stack):
-            # remaining is treated as Text
-            text = ''.join(stack)
-            result.append(nodes.Text(text, text))
-
-        return result
+        text = utils.unescape(self.text)
+        pos = 0
+        retnode = nodes.literal(role=self.name.lower(), classes=[self.name])
+        for m in _litvar_re.finditer(text):  # type: ignore
+            if m.start() > pos:
+                txt = text[pos:m.start()]
+                retnode += nodes.Text(txt, txt)
+            retnode += nodes.emphasis(m.group(1), m.group(1))
+            pos = m.end()
+        if pos < len(text):
+            retnode += nodes.Text(text[pos:], text[pos:])
+        return [retnode], []
 
 
 _abbr_re = re.compile(r'\((.*)\)$', re.S)
