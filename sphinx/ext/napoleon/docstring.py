@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 _directive_regex = re.compile(r'\.\. \S+::')
 _google_section_regex = re.compile(r'^(\s|\w)+:\s*$')
-_google_typed_arg_regex = re.compile(r'(.+?)\(\s*(.*[^\s]+)\s*\)')
+_google_typed_arg_regex = re.compile(r'\s*(.+?)\s*\(\s*(.+?)\s*\)')
 _numpy_section_regex = re.compile(r'^[=\-`:\'"~^_*+#<>]{2,}\s*$')
 _single_colon_regex = re.compile(r'(?<!:):(?!:)')
 _xref_or_code_regex = re.compile(
@@ -212,7 +212,7 @@ class GoogleDocstring:
 
         Returns
         -------
-        list(str)
+        :obj:`list` of :obj:`str`
             The lines of the docstring in a list.
 
         """
@@ -300,7 +300,12 @@ class GoogleDocstring:
                 else:
                     _desc = lines[1:]
 
-                _type = before
+                match = _google_typed_arg_regex.match(before)
+                if match:
+                    _name = match.group(1)
+                    _type = match.group(2)
+                else:
+                    _type = before
 
             _desc = self.__class__(_desc, self._config).lines()
             return [(_name, _type, _desc,)]
@@ -1091,7 +1096,7 @@ class NumpyDocstring(GoogleDocstring):
 
         Returns
         -------
-        list(str)
+        :obj:`list` of :obj:`str`
             The lines of the docstring in a list.
 
     """

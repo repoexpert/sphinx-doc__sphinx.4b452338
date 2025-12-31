@@ -72,11 +72,6 @@ class Field:
             env.get_domain(domain).process_field_xref(refnode)
         return refnode
 
-    def make_xrefs(self, rolename: str, domain: str, target: str,
-                   innernode: "Type[TextlikeNode]" = addnodes.literal_emphasis,
-                   contnode: Node = None, env: "BuildEnvironment" = None) -> List[Node]:
-        return [self.make_xref(rolename, domain, target, innernode, contnode, env)]
-
     def make_entry(self, fieldarg: str, content: List[Node]) -> Tuple[str, List[Node]]:
         return (fieldarg, content)
 
@@ -86,15 +81,15 @@ class Field:
         fieldname = nodes.field_name('', self.label)
         if fieldarg:
             fieldname += nodes.Text(' ')
-            fieldname.extend(self.make_xrefs(self.rolename, domain,
-                                             fieldarg, nodes.Text, env=env))
+            fieldname += self.make_xref(self.rolename, domain,
+                                        fieldarg, nodes.Text, env=env)
 
         if len(content) == 1 and (
                 isinstance(content[0], nodes.Text) or
                 (isinstance(content[0], nodes.inline) and len(content[0]) == 1 and
                  isinstance(content[0][0], nodes.Text))):
-            content = self.make_xrefs(self.bodyrolename, domain,
-                                      content[0].astext(), contnode=content[0], env=env)
+            content = [self.make_xref(self.bodyrolename, domain,
+                                      content[0].astext(), contnode=content[0], env=env)]
         fieldbody = nodes.field_body('', nodes.paragraph('', '', *content))
         return nodes.field('', fieldname, fieldbody)
 
@@ -126,15 +121,14 @@ class GroupedField(Field):
         listnode = self.list_type()
         for fieldarg, content in items:
             par = nodes.paragraph()
-            par.extend(self.make_xrefs(self.rolename, domain, fieldarg,
-                                       addnodes.literal_strong, env=env))
+            par += self.make_xref(self.rolename, domain, fieldarg,
+                                  addnodes.literal_strong, env=env)
             par += nodes.Text(' -- ')
             par += content
             listnode += nodes.list_item('', par)
 
         if len(items) == 1 and self.can_collapse:
-            list_item = cast(nodes.list_item, listnode[0])
-            fieldbody = nodes.field_body('', list_item[0])
+            fieldbody = nodes.field_body('', listnode[0][0])
             return nodes.field('', fieldname, fieldbody)
 
         fieldbody = nodes.field_body('', listnode)
@@ -173,8 +167,8 @@ class TypedField(GroupedField):
                    items: Tuple, env: "BuildEnvironment" = None) -> nodes.field:
         def handle_item(fieldarg: str, content: str) -> nodes.paragraph:
             par = nodes.paragraph()
-            par.extend(self.make_xrefs(self.rolename, domain, fieldarg,
-                                       addnodes.literal_strong, env=env))
+            par += self.make_xref(self.rolename, domain, fieldarg,
+                                  addnodes.literal_strong, env=env)
             if fieldarg in types:
                 par += nodes.Text(' (')
                 # NOTE: using .pop() here to prevent a single type node to be
@@ -182,9 +176,9 @@ class TypedField(GroupedField):
                 # inconsistencies later when references are resolved
                 fieldtype = types.pop(fieldarg)
                 if len(fieldtype) == 1 and isinstance(fieldtype[0], nodes.Text):
-                    typename = fieldtype[0].astext()
-                    par.extend(self.make_xrefs(self.typerolename, domain, typename,
-                                               addnodes.literal_emphasis, env=env))
+                    typename = ''.join(n.astext() for n in fieldtype)
+                    par += self.make_xref(self.typerolename, domain, typename,
+                                          addnodes.literal_emphasis, env=env)
                 else:
                     par += fieldtype
                 par += nodes.Text(')')
