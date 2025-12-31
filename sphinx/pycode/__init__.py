@@ -14,7 +14,7 @@ import warnings
 from collections import OrderedDict
 from importlib import import_module
 from inspect import Signature
-from io import StringIO
+from io import BytesIO, StringIO
 from os import path
 from typing import IO, Any, Dict, List, Optional, Tuple
 from zipfile import ZipFile
@@ -79,7 +79,9 @@ class ModuleAnalyzer:
     @classmethod
     def for_string(cls, string: str, modname: str, srcname: str = '<string>'
                    ) -> "ModuleAnalyzer":
-        return cls(StringIO(string), modname, srcname)
+        if isinstance(string, bytes):
+            return cls(BytesIO(string), modname, srcname)
+        return cls(StringIO(string), modname, srcname, decoded=True)
 
     @classmethod
     def for_file(cls, filename: str, modname: str) -> "ModuleAnalyzer":
