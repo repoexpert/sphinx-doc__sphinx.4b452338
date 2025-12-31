@@ -87,13 +87,11 @@ def dumps(obj: Any, key: bool = False) -> str:
     elif isinstance(obj, (int, float)):
         return str(obj)
     elif isinstance(obj, dict):
-        return '{%s}' % ','.join(sorted('%s:%s' % (
+        return '{%s}' % ','.join('%s:%s' % (
             dumps(key, True),
             dumps(value)
-        ) for key, value in obj.items()))
-    elif isinstance(obj, set):
-        return '[%s]' % ','.join(sorted(dumps(x) for x in obj))
-    elif isinstance(obj, (tuple, list)):
+        ) for key, value in obj.items())
+    elif isinstance(obj, (tuple, list, set)):
         return '[%s]' % ','.join(dumps(x) for x in obj)
     elif isinstance(obj, str):
         return encode_string(obj)

@@ -354,12 +354,12 @@ class IndexBuilder:
                     if fn in fn2index:
                         rv[k] = fn2index[fn]
                 else:
-                    rv[k] = sorted([fn2index[fn] for fn in v if fn in fn2index])
+                    rv[k] = [fn2index[fn] for fn in v if fn in fn2index]
         return rvs
 
     def freeze(self) -> Dict[str, Any]:
         """Create a usable data structure for serializing."""
-        docnames, titles = zip(*sorted(self._titles.items()))
+        docnames, titles = zip(*self._titles.items())
         filenames = [self._filenames.get(docname) for docname in docnames]
         fn2index = {f: i for (i, f) in enumerate(docnames)}
         terms, title_terms = self.get_terms(fn2index)

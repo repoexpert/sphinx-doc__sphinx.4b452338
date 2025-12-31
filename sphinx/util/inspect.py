@@ -12,7 +12,6 @@ import builtins
 import contextlib
 import enum
 import inspect
-import re
 import sys
 import types
 import typing
@@ -41,8 +40,6 @@ if False:
     from typing import Type  # NOQA
 
 logger = logging.getLogger(__name__)
-
-memory_address_re = re.compile(r' at 0x[0-9a-f]{8,16}(?=>)', re.IGNORECASE)
 
 
 # Copied from the definition of inspect.getfullargspec from Python master,
@@ -417,7 +414,7 @@ def safe_getattr(obj: Any, name: str, *defargs: Any) -> Any:
         raise AttributeError(name) from exc
 
 
-def object_description(object: Any) -> str:
+def safe_repr(object: Any) -> str:
     """A repr() implementation that returns text safe to use in reST context."""
     if isinstance(object, dict):
         try:
@@ -426,7 +423,7 @@ def object_description(object: Any) -> str:
             pass  # Cannot sort dict keys, fall back to generic repr
         else:
             items = ("%s: %s" %
-                     (object_description(key), object_description(object[key]))
+                     (safe_repr(key), safe_repr(object[key]))
                      for key in sorted_keys)
             return "{%s}" % ", ".join(items)
     if isinstance(object, set):
@@ -435,22 +432,19 @@ def object_description(object: Any) -> str:
         except TypeError:
             pass  # Cannot sort set values, fall back to generic repr
         else:
-            return "{%s}" % ", ".join(object_description(x) for x in sorted_values)
+            return "{%s}" % ", ".join(safe_repr(x) for x in sorted_values)
     if isinstance(object, frozenset):
         try:
             sorted_values = sorted(object)
         except TypeError:
             pass  # Cannot sort frozenset values, fall back to generic repr
         else:
-            return "frozenset({%s})" % ", ".join(object_description(x)
+            return "frozenset({%s})" % ", ".join(safe_repr(x)
                                                  for x in sorted_values)
     try:
         s = repr(object)
     except Exception as exc:
         raise ValueError from exc
-    # Strip non-deterministic memory addresses such as
-    # ``<__main__.A at 0x7f68cb685710>``
-    s = memory_address_re.sub('', s)
     return s.replace('\n', ' ')
 
 
@@ -640,7 +634,7 @@ def stringify_signature(sig: inspect.Signature, show_annotation: bool = True,
                 arg.write(' = ')
             else:
                 arg.write('=')
-            arg.write(object_description(param.default))
+            arg.write(safe_repr(param.default))
 
         args.append(arg.getvalue())
         last_kind = param.kind
