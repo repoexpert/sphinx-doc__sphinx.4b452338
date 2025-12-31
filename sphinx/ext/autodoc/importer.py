@@ -66,7 +66,7 @@ def import_module(modname: str, warningiserror: bool = False) -> Any:
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", category=ImportWarning)
             with logging.skip_warningiserror(not warningiserror):
-                return importlib.import_module(modname)
+                return __import__(modname)
     except BaseException as exc:
         # Importing modules may cause any side effects, including
         # SystemExit, so we need to catch all errors.
