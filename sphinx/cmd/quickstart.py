@@ -144,6 +144,7 @@ def do_prompt(text: str, default: str = None, validator: Callable[[str], Any] = 
         x = term_input(prompt).strip()
         if default and not x:
             x = default
+        x = term_decode(x)
         try:
             x = validator(x)
         except ValidationError as err:
