@@ -8,7 +8,7 @@
     :license: BSD, see LICENSE for details.
 """
 
-from typing import Any, Dict, Iterator, List, Tuple, cast
+from typing import Any, Dict, Iterator, List, Tuple
 
 from docutils import nodes
 from docutils.nodes import Element, Node
@@ -22,14 +22,11 @@ from sphinx.directives import ObjectDescription
 from sphinx.domains import Domain, ObjType
 from sphinx.domains.python import _pseudo_parse_arglist
 from sphinx.environment import BuildEnvironment
-from sphinx.locale import _, __
+from sphinx.locale import _
 from sphinx.roles import XRefRole
-from sphinx.util import logging
 from sphinx.util.docfields import Field, GroupedField, TypedField
 from sphinx.util.docutils import SphinxDirective
-from sphinx.util.nodes import make_id, make_refnode
-
-logger = logging.getLogger(__name__)
+from sphinx.util.nodes import make_refnode
 
 
 class JSObject(ObjectDescription):
@@ -109,24 +106,24 @@ class JSObject(ObjectDescription):
                              signode: desc_signature) -> None:
         mod_name = self.env.ref_context.get('js:module')
         fullname = (mod_name + '.' if mod_name else '') + name_obj[0]
-        node_id = make_id(self.env, self.state.document, '', fullname)
-        signode['ids'].append(node_id)
+        if self.objtype != 'module':
+            signode['ids'].append(fullname.replace('$', '_S_'))
+            signode['first'] = not self.names
+            self.state.document.note_explicit_target(signode)
+            objects = self.env.domaindata['js']['objects']
+            if fullname in objects:
+                self.state_machine.reporter.warning(
+                    'duplicate object description of %s, ' % fullname +
+                    'other instance in ' +
+                    self.env.doc2path(objects[fullname][0]),
+                    line=self.lineno)
+            objects[fullname] = self.env.docname, self.objtype
 
-        # Assign old styled node_id not to break old hyperlinks (if possible)
-        # Note: Will be removed in Sphinx-5.0 (RemovedInSphinx50Warning)
-        old_node_id = self.make_old_id(fullname)
-        if old_node_id not in self.state.document.ids and old_node_id not in signode['ids']:
-            signode['ids'].append(old_node_id)
-
-        self.state.document.note_explicit_target(signode)
-
-        domain = cast(JavaScriptDomain, self.env.get_domain('js'))
-        domain.note_object(fullname, self.objtype, node_id, location=signode)
-
-        if 'noindexentry' not in self.options:
-            indextext = self.get_index_text(mod_name, name_obj)
-            if indextext:
-                self.indexnode['entries'].append(('single', indextext, node_id, '', None))
+        indextext = self.get_index_text(mod_name, name_obj)
+        if indextext:
+            self.indexnode['entries'].append(('single', indextext,
+                                              fullname.replace('$', '_S_'),
+                                              '', None))
 
     def get_index_text(self, objectname: str, name_obj: Tuple[str, str]) -> str:
         name, obj = name_obj
@@ -263,27 +260,17 @@ class JSModule(SphinxDirective):
         noindex = 'noindex' in self.options
         ret = []  # type: List[Node]
         if not noindex:
-            domain = cast(JavaScriptDomain, self.env.get_domain('js'))
-
-            node_id = make_id(self.env, self.state.document, 'module', mod_name)
-            domain.note_module(mod_name, node_id)
+            self.env.domaindata['js']['modules'][mod_name] = self.env.docname
             # Make a duplicate entry in 'objects' to facilitate searching for
             # the module in JavaScriptDomain.find_obj()
-            domain.note_object(mod_name, 'module', node_id,
-                               location=(self.env.docname, self.lineno))
-
-            target = nodes.target('', '', ids=[node_id], ismod=True)
-
-            # Assign old styled node_id not to break old hyperlinks (if possible)
-            # Note: Will be removed in Sphinx-5.0 (RemovedInSphinx50Warning)
-            old_node_id = self.make_old_id(mod_name)
-            if old_node_id not in self.state.document.ids and old_node_id not in target['ids']:
-                target['ids'].append(old_node_id)
-
-            self.state.document.note_explicit_target(target)
-            ret.append(target)
+            self.env.domaindata['js']['objects'][mod_name] = (self.env.docname, 'module')
+            targetnode = nodes.target('', '', ids=['module-' + mod_name],
+                                      ismod=True)
+            self.state.document.note_explicit_target(targetnode)
+            ret.append(targetnode)
             indextext = _('%s (module)') % mod_name
-            inode = addnodes.index(entries=[('single', indextext, node_id, '', None)])
+            inode = addnodes.index(entries=[('single', indextext,
+                                              'module-' + mod_name, '', None)])
             ret.append(inode)
         return ret
 
@@ -346,50 +333,32 @@ class JavaScriptDomain(Domain):
         'mod':   JSXRefRole(),
     }
     initial_data = {
-        'objects': {},  # fullname -> docname, node_id, objtype
-        'modules': {},  # modname  -> docname, node_id
+        'objects': {},  # fullname -> docname, objtype
+        'modules': {},  # mod_name -> docname
     }  # type: Dict[str, Dict[str, Tuple[str, str]]]
 
-    @property
-    def objects(self) -> Dict[str, Tuple[str, str, str]]:
-        return self.data.setdefault('objects', {})  # fullname -> docname, node_id, objtype
-
-    def note_object(self, fullname: str, objtype: str, node_id: str,
-                    location: Any = None) -> None:
-        if fullname in self.objects:
-            docname = self.objects[fullname][0]
-            logger.warning(__('duplicate %s description of %s, other %s in %s'),
-                           objtype, fullname, objtype, docname, location=location)
-        self.objects[fullname] = (self.env.docname, node_id, objtype)
-
-    @property
-    def modules(self) -> Dict[str, Tuple[str, str]]:
-        return self.data.setdefault('modules', {})  # modname -> docname, node_id
-
-    def note_module(self, modname: str, node_id: str) -> None:
-        self.modules[modname] = (self.env.docname, node_id)
-
     def clear_doc(self, docname: str) -> None:
-        for fullname, (pkg_docname, node_id, _l) in list(self.objects.items()):
+        for fullname, (pkg_docname, _l) in list(self.data['objects'].items()):
             if pkg_docname == docname:
-                del self.objects[fullname]
-        for modname, (pkg_docname, node_id) in list(self.modules.items()):
+                del self.data['objects'][fullname]
+        for mod_name, pkg_docname in list(self.data['modules'].items()):
             if pkg_docname == docname:
-                del self.modules[modname]
+                del self.data['modules'][mod_name]
 
     def merge_domaindata(self, docnames: List[str], otherdata: Dict) -> None:
         # XXX check duplicates
-        for fullname, (fn, node_id, objtype) in otherdata['objects'].items():
+        for fullname, (fn, objtype) in otherdata['objects'].items():
             if fn in docnames:
-                self.objects[fullname] = (fn, node_id, objtype)
-        for mod_name, (pkg_docname, node_id) in otherdata['modules'].items():
+                self.data['objects'][fullname] = (fn, objtype)
+        for mod_name, pkg_docname in otherdata['modules'].items():
             if pkg_docname in docnames:
-                self.modules[mod_name] = (pkg_docname, node_id)
+                self.data['modules'][mod_name] = pkg_docname
 
     def find_obj(self, env: BuildEnvironment, mod_name: str, prefix: str, name: str,
-                 typ: str, searchorder: int = 0) -> Tuple[str, Tuple[str, str, str]]:
+                 typ: str, searchorder: int = 0) -> Tuple[str, Tuple[str, str]]:
         if name[-2:] == '()':
             name = name[:-2]
+        objects = self.data['objects']
 
         searches = []
         if mod_name and prefix:
@@ -405,10 +374,10 @@ class JavaScriptDomain(Domain):
 
         newname = None
         for search_name in searches:
-            if search_name in self.objects:
+            if search_name in objects:
                 newname = search_name
 
-        return newname, self.objects.get(newname)
+        return newname, objects.get(newname)
 
     def resolve_xref(self, env: BuildEnvironment, fromdocname: str, builder: Builder,
                      typ: str, target: str, node: pending_xref, contnode: Element
@@ -419,7 +388,8 @@ class JavaScriptDomain(Domain):
         name, obj = self.find_obj(env, mod_name, prefix, target, typ, searchorder)
         if not obj:
             return None
-        return make_refnode(builder, fromdocname, obj[0], obj[1], contnode, name)
+        return make_refnode(builder, fromdocname, obj[0],
+                            name.replace('$', '_S_'), contnode, name)
 
     def resolve_any_xref(self, env: BuildEnvironment, fromdocname: str, builder: Builder,
                          target: str, node: pending_xref, contnode: Element
@@ -429,12 +399,14 @@ class JavaScriptDomain(Domain):
         name, obj = self.find_obj(env, mod_name, prefix, target, None, 1)
         if not obj:
             return []
-        return [('js:' + self.role_for_objtype(obj[2]),
-                 make_refnode(builder, fromdocname, obj[0], obj[1], contnode, name))]
+        return [('js:' + self.role_for_objtype(obj[1]),
+                 make_refnode(builder, fromdocname, obj[0],
+                              name.replace('$', '_S_'), contnode, name))]
 
     def get_objects(self) -> Iterator[Tuple[str, str, str, str, str, int]]:
-        for refname, (docname, node_id, typ) in list(self.objects.items()):
-            yield refname, refname, typ, docname, node_id, 1
+        for refname, (docname, type) in list(self.data['objects'].items()):
+            yield refname, refname, type, docname, \
+                refname.replace('$', '_S_'), 1
 
     def get_full_qualified_name(self, node: Element) -> str:
         modname = node.get('js:module')
