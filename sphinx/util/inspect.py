@@ -226,17 +226,6 @@ def isenumattribute(x: Any) -> bool:
     return isinstance(x, enum.Enum)
 
 
-def unpartial(obj: Any) -> Any:
-    """Get an original object from partial object.
-
-    This returns given object itself if not partial.
-    """
-    while ispartial(obj):
-        obj = obj.func
-
-    return obj
-
-
 def ispartial(obj: Any) -> bool:
     """Check if the object is partial."""
     return isinstance(obj, (partial, partialmethod))
@@ -345,12 +334,12 @@ def is_singledispatch_method(obj: Any) -> bool:
 
 def isfunction(obj: Any) -> bool:
     """Check if the object is function."""
-    return inspect.isfunction(unwrap_all(obj))
+    return inspect.isfunction(obj) or ispartial(obj) and inspect.isfunction(obj.func)
 
 
 def isbuiltin(obj: Any) -> bool:
     """Check if the object is builtin."""
-    return inspect.isbuiltin(unwrap_all(obj))
+    return inspect.isbuiltin(obj) or ispartial(obj) and inspect.isbuiltin(obj.func)
 
 
 def isroutine(obj: Any) -> bool:
@@ -365,6 +354,10 @@ def iscoroutinefunction(obj: Any) -> bool:
     if hasattr(obj, '__code__') and inspect.iscoroutinefunction(obj):
         # check obj.__code__ because iscoroutinefunction() crashes for custom method-like
         # objects (see https://github.com/sphinx-doc/sphinx/issues/6605)
+        return True
+    elif (ispartial(obj) and hasattr(obj.func, '__code__') and
+          inspect.iscoroutinefunction(obj.func)):
+        # partialed
         return True
     else:
         return False
