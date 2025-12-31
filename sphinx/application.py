@@ -188,7 +188,7 @@ class Sphinx:
             self.warningiserror = warningiserror
         logging.setup(self, self._status, self._warning)
 
-        self.events = EventManager(self)
+        self.events = EventManager()
 
         # keep last few messages for traceback
         # This will be filled by sphinx.util.logging.LastMessagesWriter
@@ -261,7 +261,7 @@ class Sphinx:
 
         # now that we know all config values, collect them from conf.py
         self.config.init_values()
-        self.events.emit('config-inited', self.config)
+        self.emit('config-inited', self.config)
 
         # create the project
         self.project = Project(self.srcdir, self.config.source_suffix)
@@ -329,7 +329,7 @@ class Sphinx:
     def _init_builder(self) -> None:
         self.builder.set_environment(self.env)
         self.builder.init()
-        self.events.emit('builder-inited')
+        self.emit('builder-inited')
 
     # ---- main "build" method -------------------------------------------------
 
@@ -378,10 +378,10 @@ class Sphinx:
             envfile = path.join(self.doctreedir, ENV_PICKLE_FILENAME)
             if path.isfile(envfile):
                 os.unlink(envfile)
-            self.events.emit('build-finished', err)
+            self.emit('build-finished', err)
             raise
         else:
-            self.events.emit('build-finished', None)
+            self.emit('build-finished', None)
         self.builder.cleanup()
 
     # ---- general extensibility interface -------------------------------------
@@ -446,7 +446,13 @@ class Sphinx:
 
            Added *allowed_exceptions* to specify path-through exceptions
         """
-        return self.events.emit(event, *args, allowed_exceptions=allowed_exceptions)
+        try:
+            logger.debug('[app] emitting event: %r%s', event, repr(args)[:100])
+        except Exception:
+            # not every object likes to be repr()'d (think
+            # random stuff coming via autodoc)
+            pass
+        return self.events.emit(event, self, *args)
 
     def emit_firstresult(self, event: str, *args: Any,
                          allowed_exceptions: Tuple["Type[Exception]", ...] = ()) -> Any:
@@ -459,8 +465,7 @@ class Sphinx:
 
            Added *allowed_exceptions* to specify path-through exceptions
         """
-        return self.events.emit_firstresult(event, *args,
-                                            allowed_exceptions=allowed_exceptions)
+        return self.events.emit_firstresult(event, self, *args)
 
     # registering addon parts
 

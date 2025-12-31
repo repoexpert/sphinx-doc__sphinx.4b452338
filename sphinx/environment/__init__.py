@@ -25,7 +25,6 @@ from sphinx.config import Config
 from sphinx.domains import Domain
 from sphinx.environment.adapters.toctree import TocTree
 from sphinx.errors import BuildEnvironmentError, DocumentError, ExtensionError, SphinxError
-from sphinx.events import EventManager
 from sphinx.locale import __
 from sphinx.project import Project
 from sphinx.transforms import SphinxTransformer
@@ -97,7 +96,6 @@ class BuildEnvironment:
         self.config = None               # type: Config
         self.config_status = None        # type: int
         self.config_status_extra = None  # type: str
-        self.events = None               # type: EventManager
         self.project = None              # type: Project
         self.version = None              # type: Dict[str, str]
 
@@ -187,7 +185,7 @@ class BuildEnvironment:
     def __getstate__(self) -> Dict:
         """Obtains serializable data for pickling."""
         __dict__ = self.__dict__.copy()
-        __dict__.update(app=None, domains={}, events=None)  # clear unpickable attributes
+        __dict__.update(app=None, domains={})  # clear unpickable attributes
         return __dict__
 
     def __setstate__(self, state: Dict) -> None:
@@ -205,7 +203,6 @@ class BuildEnvironment:
 
         self.app = app
         self.doctreedir = app.doctreedir
-        self.events = app.events
         self.srcdir = app.srcdir
         self.project = app.project
         self.version = app.registry.get_envversion(app)
@@ -309,7 +306,7 @@ class BuildEnvironment:
 
         for domainname, domain in self.domains.items():
             domain.merge_domaindata(docnames, other.domaindata[domainname])
-        self.events.emit('env-merge-info', self, docnames, other)
+        app.emit('env-merge-info', self, docnames, other)
 
     def path2doc(self, filename: str) -> str:
         """Return the docname for the filename if the file is document.
@@ -437,7 +434,7 @@ class BuildEnvironment:
 
     def check_dependents(self, app: "Sphinx", already: Set[str]) -> Generator[str, None, None]:
         to_rewrite = []  # type: List[str]
-        for docnames in self.events.emit('env-get-updated', self):
+        for docnames in app.emit('env-get-updated', self):
             to_rewrite.extend(docnames)
         for docname in set(to_rewrite):
             if docname not in already:
@@ -576,7 +573,7 @@ class BuildEnvironment:
             self.temp_data = backup
 
         # allow custom references to be resolved
-        self.events.emit('doctree-resolved', doctree, docname)
+        self.app.emit('doctree-resolved', doctree, docname)
 
     def collect_relations(self) -> Dict[str, List[str]]:
         traversed = set()
@@ -631,4 +628,4 @@ class BuildEnvironment:
         # call check-consistency for all extensions
         for domain in self.domains.values():
             domain.check_consistency()
-        self.events.emit('env-check-consistency', self)
+        self.app.emit('env-check-consistency', self)
