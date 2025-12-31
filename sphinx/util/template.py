@@ -76,7 +76,6 @@ class LaTeXRenderer(SphinxRenderer):
         escape = partial(texescape.escape, latex_engine=latex_engine)
         self.env.filters['e'] = escape
         self.env.filters['escape'] = escape
-        self.env.filters['eabbr'] = texescape.escape_abbr
 
         # use JSP/eRuby like tagging instead because curly bracket; the default
         # tagging of jinja2 is not good for LaTeX sources.

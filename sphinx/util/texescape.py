@@ -8,7 +8,6 @@
     :license: BSD, see LICENSE for details.
 """
 
-import re
 from typing import Dict
 
 tex_replacements = [
@@ -28,7 +27,6 @@ tex_replacements = [
     (']', r'{]}'),
     # map special Unicode characters to TeX commands
     ('✓', r'\(\checkmark\)'),
-    ('✔', r'\(\pmb{\checkmark}\)'),
     # used to separate -- in options
     ('﻿', r'{}'),
     # map some special Unicode characters to similar ASCII ones
@@ -122,11 +120,6 @@ def hlescape(s: str, latex_engine: str = None) -> str:
         return s.translate(_tex_hlescape_map_without_unicode)
     else:
         return s.translate(_tex_hlescape_map)
-
-
-def escape_abbr(text: str) -> str:
-    """Adjust spacing after abbreviations. Works with @ letter or other."""
-    return re.sub(r'\.(?=\s|$)', r'.\@{}', text)
 
 
 def init() -> None:
