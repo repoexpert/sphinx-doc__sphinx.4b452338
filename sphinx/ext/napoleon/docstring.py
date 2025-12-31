@@ -1136,9 +1136,6 @@ class NumpyDocstring(GoogleDocstring):
         if parse_type and not _type:
             _type = self._lookup_annotation(_name)
 
-        if prefer_type and not _type:
-            _type, _name = _name, _type
-
         if self._config.napoleon_preprocess_types:
             _type = _convert_numpy_type_spec(
                 _type,
@@ -1146,6 +1143,8 @@ class NumpyDocstring(GoogleDocstring):
                 translations=self._config.napoleon_type_aliases or {},
             )
 
+        if prefer_type and not _type:
+            _type, _name = _name, _type
         indent = self._get_indent(line) + 1
         _desc = self._dedent(self._consume_indented_block(indent))
         _desc = self.__class__(_desc, self._config).lines()
