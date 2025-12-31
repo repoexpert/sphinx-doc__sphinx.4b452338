@@ -425,17 +425,8 @@ def object_description(object: Any) -> str:
         except Exception:
             pass  # Cannot sort dict keys, fall back to generic repr
         else:
-            items = ("%s: %s" %
-                     (object_description(key), object_description(object[key]))
-                     for key in sorted_keys)
+            items = ("%r: %r" % (key, object[key]) for key in sorted_keys)
             return "{%s}" % ", ".join(items)
-    if isinstance(object, set):
-        try:
-            sorted_values = sorted(object)
-        except TypeError:
-            pass  # Cannot sort set values, fall back to generic repr
-        else:
-            return "{%s}" % ", ".join(object_description(x) for x in sorted_values)
     if isinstance(object, frozenset):
         try:
             sorted_values = sorted(object)
