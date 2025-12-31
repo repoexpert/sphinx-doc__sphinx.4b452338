@@ -34,7 +34,6 @@ from sphinx.util.docstrings import extract_metadata, prepare_docstring
 from sphinx.util.inspect import (evaluate_signature, getdoc, object_description, safe_getattr,
                                  stringify_signature)
 from sphinx.util.typing import get_type_hints, restify
-from sphinx.util.typing import stringify as stringify_typehint
 
 if TYPE_CHECKING:
     from sphinx.ext.autodoc.directive import DocumenterBridge
@@ -1912,20 +1911,12 @@ class DataDocumenter(GenericAliasMixin, NewTypeMixin, TypeVarMixin,
             self.add_line('   :annotation: %s' % self.options.annotation,
                           sourcename)
         else:
-            # obtain annotation for this data
-            annotations = get_type_hints(self.parent, None, self.config.autodoc_type_aliases)
-            if self.objpath[-1] in annotations:
-                objrepr = stringify_typehint(annotations.get(self.objpath[-1]))
-                self.add_line('   :type: ' + objrepr, sourcename)
-
             try:
-                if self.options.no_value or self.should_suppress_value_header():
-                    pass
-                else:
-                    objrepr = object_description(self.object)
-                    self.add_line('   :value: ' + objrepr, sourcename)
+                objrepr = object_description(self.object)
             except ValueError:
                 pass
+            else:
+                self.add_line('   :annotation: = ' + objrepr, sourcename)
 
     def document_members(self, all_members: bool = False) -> None:
         pass
@@ -2433,20 +2424,13 @@ class AttributeDocumenter(GenericAliasMixin, NewTypeMixin, SlotsMixin,  # type: 
         elif self.options.annotation:
             self.add_line('   :annotation: %s' % self.options.annotation, sourcename)
         else:
-            # obtain type annotation for this attribute
-            annotations = get_type_hints(self.parent, None, self.config.autodoc_type_aliases)
-            if self.objpath[-1] in annotations:
-                objrepr = stringify_typehint(annotations.get(self.objpath[-1]))
-                self.add_line('   :type: ' + objrepr, sourcename)
-
-            try:
-                if self.options.no_value or self.should_suppress_value_header():
+            if not self._datadescriptor:
+                try:
+                    objrepr = object_description(self.object)
+                except ValueError:
                     pass
                 else:
-                    objrepr = object_description(self.object)
-                    self.add_line('   :value: ' + objrepr, sourcename)
-            except ValueError:
-                pass
+                    self.add_line('   :annotation: = ' + objrepr, sourcename)
 
     def get_attribute_comment(self, parent: Any, attrname: str) -> Optional[List[str]]:
         try:

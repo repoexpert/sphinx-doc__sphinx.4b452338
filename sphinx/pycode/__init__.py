@@ -135,7 +135,6 @@ class ModuleAnalyzer:
         self.code = source.read()
 
         # will be filled by analyze()
-        self.annotations = None  # type: Dict[Tuple[str, str], str]
         self.attr_docs = None    # type: Dict[Tuple[str, str], List[str]]
         self.finals = None       # type: List[str]
         self.overloads = None    # type: Dict[str, List[Signature]]
@@ -165,7 +164,6 @@ class ModuleAnalyzer:
                 else:
                     self.attr_docs[scope] = ['']
 
-            self.annotations = parser.annotations
             self.finals = parser.finals
             self.overloads = parser.overloads
             self.tags = parser.definitions

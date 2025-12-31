@@ -7,6 +7,7 @@
     :copyright: Copyright 2007-2021 by the Sphinx team, see AUTHORS.
     :license: BSD, see LICENSE for details.
 """
+import ast
 import inspect
 import itertools
 import re
@@ -17,8 +18,6 @@ from token import DEDENT, INDENT, NAME, NEWLINE, NUMBER, OP, STRING
 from tokenize import COMMENT, NL
 from typing import Any, Dict, List, Optional, Tuple
 
-from sphinx.pycode.ast import ast  # for py37 or older
-from sphinx.pycode.ast import parse, unparse
 
 comment_re = re.compile('^\\s*#: ?(.*)\r?\n?$')
 indent_re = re.compile('^\\s*$')
@@ -224,8 +223,7 @@ class VariableCommentPicker(ast.NodeVisitor):
         self.context = []               # type: List[str]
         self.current_classes = []       # type: List[str]
         self.current_function = None    # type: ast.FunctionDef
-        self.comments = OrderedDict()   # type: Dict[Tuple[str, str], str]
-        self.annotations = {}           # type: Dict[Tuple[str, str], str]
+        self.comments = {}              # type: Dict[Tuple[str, str], str]
         self.previous = None            # type: ast.AST
         self.deforders = {}             # type: Dict[str, int]
         self.finals = []                # type: List[str]
@@ -265,16 +263,16 @@ class VariableCommentPicker(ast.NodeVisitor):
             overloads.append(signature_from_ast(func))
 
     def add_variable_comment(self, name: str, comment: str) -> None:
-        qualname = self.get_qualname_for(name)
-        if qualname:
-            basename = ".".join(qualname[:-1])
-            self.comments[(basename, name)] = comment
+        if self.current_function:
+            if self.current_classes and self.context[-1] == "__init__":
+                # store variable comments inside __init__ method of classes
+                context = ".".join(self.context[:-1])
+            else:
+                return
+        else:
+            context = ".".join(self.context)
 
-    def add_variable_annotation(self, name: str, annotation: ast.AST) -> None:
-        qualname = self.get_qualname_for(name)
-        if qualname:
-            basename = ".".join(qualname[:-1])
-            self.annotations[(basename, name)] = unparse(annotation)
+        self.comments[(context, name)] = comment
 
     def is_final(self, decorators: List[ast.expr]) -> bool:
         final = []
@@ -354,14 +352,6 @@ class VariableCommentPicker(ast.NodeVisitor):
             current_line = self.get_line(node.lineno)
         except TypeError:
             return  # this assignment is not new definition!
-
-        # record annotation
-        if hasattr(node, 'annotation') and node.annotation:  # type: ignore
-            for varname in varnames:
-                self.add_variable_annotation(varname, node.annotation)  # type: ignore
-        elif hasattr(node, 'type_comment') and node.type_comment:
-            for varname in varnames:
-                self.add_variable_annotation(varname, node.type_comment)  # type: ignore
 
         # check comments after assignment
         parser = AfterCommentParser([current_line[node.col_offset:]] +
@@ -543,7 +533,6 @@ class Parser:
     def __init__(self, code: str, encoding: str = 'utf-8') -> None:
         self.code = filter_whitespace(code)
         self.encoding = encoding
-        self.annotations = {}       # type: Dict[Tuple[str, str], str]
         self.comments = {}          # type: Dict[Tuple[str, str], str]
         self.deforders = {}         # type: Dict[str, int]
         self.definitions = {}       # type: Dict[str, Tuple[str, int, int]]
@@ -557,10 +546,9 @@ class Parser:
 
     def parse_comments(self) -> None:
         """Parse the code and pick up comments."""
-        tree = parse(self.code)
+        tree = ast.parse(self.code)
         picker = VariableCommentPicker(self.code.splitlines(True), self.encoding)
         picker.visit(tree)
-        self.annotations = picker.annotations
         self.comments = picker.comments
         self.deforders = picker.deforders
         self.finals = picker.finals

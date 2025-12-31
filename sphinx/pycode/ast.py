@@ -72,8 +72,6 @@ def unparse(node: Optional[ast.AST], code: str = '') -> Optional[str]:
     """Unparse an AST to string."""
     if node is None:
         return None
-    elif isinstance(node, str):
-        return node
     return _UnparseVisitor(code).visit(node)
 
 
