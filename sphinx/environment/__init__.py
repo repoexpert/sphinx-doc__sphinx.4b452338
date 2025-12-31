@@ -10,6 +10,7 @@
 
 import os
 import pickle
+import sys
 from collections import defaultdict
 from copy import copy
 from datetime import datetime
@@ -58,7 +59,9 @@ default_settings = {
 
 # This is increased every time an environment attribute is added
 # or changed to properly invalidate pickle files.
-ENV_VERSION = 56
+#
+# NOTE: increase base version by 2 to have distinct numbers for Py2 and 3
+ENV_VERSION = 54 + (sys.version_info[0] - 2)
 
 # config status
 CONFIG_OK = 1

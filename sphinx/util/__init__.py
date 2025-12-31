@@ -545,7 +545,10 @@ def xmlname_checker() -> Pattern:
         ['\u00D8', '\u00F6'], ['\u00F8', '\u02FF'], ['\u0370', '\u037D'],
         ['\u037F', '\u1FFF'], ['\u200C', '\u200D'], ['\u2070', '\u218F'],
         ['\u2C00', '\u2FEF'], ['\u3001', '\uD7FF'], ['\uF900', '\uFDCF'],
-        ['\uFDF0', '\uFFFD'], ['\U00010000', '\U000EFFFF']]
+        ['\uFDF0', '\uFFFD']]
+
+    if sys.version_info.major == 3:
+        name_start_chars.append(['\U00010000', '\U000EFFFF'])
 
     name_chars = [
         "\\-", "\\.", ['0', '9'], '\u00B7', ['\u0300', '\u036F'],
