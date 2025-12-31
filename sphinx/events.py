@@ -14,7 +14,7 @@ from collections import defaultdict
 from operator import attrgetter
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, NamedTuple, Tuple, Type
 
-from sphinx.errors import ExtensionError, SphinxError
+from sphinx.errors import ExtensionError
 from sphinx.locale import __
 from sphinx.util import logging
 
@@ -96,16 +96,11 @@ class EventManager:
         results = []
         listeners = sorted(self.listeners[name], key=attrgetter("priority"))
         for listener in listeners:
-            try:
+            if self.app is None:
+                # for compatibility; RemovedInSphinx40Warning
+                results.append(listener.handler(*args))
+            else:
                 results.append(listener.handler(self.app, *args))
-            except allowed_exceptions:
-                # pass through the errors specified as *allowed_exceptions*
-                raise
-            except SphinxError:
-                raise
-            except Exception as exc:
-                raise ExtensionError(__("Handler %r for event %r threw an exception") %
-                                     (listener.handler, name), exc) from exc
         return results
 
     def emit_firstresult(self, name: str, *args: Any,
