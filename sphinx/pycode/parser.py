@@ -57,7 +57,7 @@ def get_lvar_names(node: ast.AST, self: ast.arg = None) -> List[str]:
             return [node.id]  # type: ignore
         else:
             raise TypeError('The assignment %r is not instance variable' % node)
-    elif node_name in ('Tuple', 'List'):
+    elif node_name == 'Tuple':
         members = []
         for elt in node.elts:  # type: ignore
             try:
@@ -76,7 +76,7 @@ def get_lvar_names(node: ast.AST, self: ast.arg = None) -> List[str]:
     elif node_name == 'Starred':
         return get_lvar_names(node.value, self)  # type: ignore
     else:
-        raise NotImplementedError('Unexpected node name %r' % node_name)
+        raise NotImplementedError
 
 
 def dedent_docstring(s: str) -> str:
