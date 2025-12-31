@@ -402,18 +402,12 @@ def safe_getattr(obj: Any, name: str, *defargs: Any) -> Any:
     except Exception as exc:
         # sometimes accessing a property raises an exception (e.g.
         # NotImplementedError), so let's try to read the attribute directly
-        try:
-            # In case the object does weird things with attribute access
-            # such that accessing `obj.__dict__` may raise an exception
+        if name in obj.__dict__:
             return obj.__dict__[name]
-        except Exception:
-            pass
-
         # this is a catch-all for all the weird things that some modules do
         # with attribute access
         if defargs:
             return defargs[0]
-
         raise AttributeError(name) from exc
 
 
