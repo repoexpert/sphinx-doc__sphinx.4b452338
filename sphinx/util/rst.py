@@ -26,7 +26,7 @@ from sphinx.util import docutils, logging
 logger = logging.getLogger(__name__)
 
 docinfo_re = re.compile(':\\w+:.*?')
-symbols_re = re.compile(r'([!-\-/:-@\[-`{-~])')  # symbols without dot(0x2e)
+symbols_re = re.compile(r'([!-/:-@\[-`{-~])')
 SECTIONING_CHARS = ['=', '-', '~']
 
 # width of characters
@@ -36,9 +36,7 @@ WIDECHARS["ja"] = "WFA"  # In Japanese, Ambiguous characters also have double wi
 
 
 def escape(text: str) -> str:
-    text = symbols_re.sub(r'\\\1', text)
-    text = re.sub(r'^\.', r'\.', text)  # escape a dot at top
-    return text
+    return symbols_re.sub(r'\\\1', text)  # type: ignore
 
 
 def textwidth(text: str, widechars: str = 'WF') -> int:
