@@ -25,10 +25,6 @@ indent_re = re.compile('^\\s*$')
 emptyline_re = re.compile('^\\s*(#.*)?$')
 
 
-def filter_whitespace(code: str) -> str:
-    return code.replace('\f', ' ')  # replace FF (form feed) with whitespace
-
-
 def get_assign_targets(node: ast.AST) -> List[ast.expr]:
     """Get list of targets from Assign and AnnAssign node."""
     if isinstance(node, ast.Assign):
@@ -541,7 +537,7 @@ class Parser:
     """
 
     def __init__(self, code: str, encoding: str = 'utf-8') -> None:
-        self.code = filter_whitespace(code)
+        self.code = code
         self.encoding = encoding
         self.annotations = {}       # type: Dict[Tuple[str, str], str]
         self.comments = {}          # type: Dict[Tuple[str, str], str]
