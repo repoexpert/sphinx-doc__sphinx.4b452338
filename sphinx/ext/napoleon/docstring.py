@@ -135,7 +135,7 @@ class GoogleDocstring:
                 what = 'class'
             elif inspect.ismodule(obj):
                 what = 'module'
-            elif callable(obj):
+            elif isinstance(obj, collections.Callable):  # type: ignore
                 what = 'function'
             else:
                 what = 'object'
