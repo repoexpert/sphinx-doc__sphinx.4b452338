@@ -320,6 +320,13 @@ def generate(d: Dict, overwrite: bool = True, silent: bool = False, templatedir:
     d['copyright'] = time.strftime('%Y') + ', ' + d['author']
 
     d["path"] = os.path.abspath(d['path'])
+    # escape backslashes and single quotes in strings that are put into
+    # a Python string literal
+    for key in ('project', 'project_doc', 'project_doc_texescaped',
+                'author', 'author_texescaped', 'copyright',
+                'version', 'release', 'master'):
+        d[key + '_str'] = d[key].replace('\\', '\\\\').replace("'", "\\'")
+
     ensuredir(d['path'])
 
     srcdir = path.join(d['path'], 'source') if d['sep'] else d['path']
