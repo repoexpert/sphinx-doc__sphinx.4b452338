@@ -28,14 +28,13 @@ import sys
 import warnings
 from gettext import NullTranslations
 from os import path
-from typing import Any, Dict, List, NamedTuple, Set, Tuple, Type, Union
+from typing import Any, Dict, List, NamedTuple, Set, Tuple, Type
 
 from jinja2 import TemplateNotFound
 from jinja2.sandbox import SandboxedEnvironment
 
 import sphinx.locale
 from sphinx import __display_version__, package_dir
-from sphinx.application import Sphinx
 from sphinx.builders import Builder
 from sphinx.config import Config
 from sphinx.deprecation import RemovedInSphinx50Warning
@@ -57,21 +56,30 @@ class DummyApplication:
     """Dummy Application class for sphinx-autogen command."""
 
     def __init__(self, translator: NullTranslations) -> None:
-        self.config = Config()
         self.registry = SphinxComponentRegistry()
         self.messagelog = []  # type: List[str]
-        self.srcdir = "/"
         self.translator = translator
         self.verbosity = 0
         self._warncount = 0
         self.warningiserror = False
 
-        self.config.add('autosummary_context', {}, True, None)
-        self.config.add('autosummary_filename_map', {}, True, None)
-        self.config.init_values()
-
     def emit_firstresult(self, *args: Any) -> None:
         pass
+
+
+class DummyBuilder:
+    """Dummy builder class for sphinx-autogen command."""
+
+    def __init__(self, app: DummyApplication, template_path: str) -> None:
+        if template_path:
+            templates_path = [path.abspath(template_path)]
+        else:
+            templates_path = []
+
+        self.app = app
+        self.srcdir = "/"
+        self.config = Config(overrides={'templates_path': templates_path})
+        self.config.init_values()
 
 
 class AutosummaryEntry(NamedTuple):
@@ -113,17 +121,14 @@ def _underline(title: str, line: str = '=') -> str:
 class AutosummaryRenderer:
     """A helper class for rendering."""
 
-    def __init__(self, app: Union[Builder, Sphinx], template_dir: str = None) -> None:
-        if isinstance(app, Builder):
-            warnings.warn('The first argument for AutosummaryRenderer has been '
-                          'changed to Sphinx object',
-                          RemovedInSphinx50Warning, stacklevel=2)
+    def __init__(self, builder: Builder, template_dir: str = None) -> None:
         if template_dir:
             warnings.warn('template_dir argument for AutosummaryRenderer is deprecated.',
-                          RemovedInSphinx50Warning, stacklevel=2)
+                          RemovedInSphinx50Warning)
 
         system_templates_path = [os.path.join(package_dir, 'ext', 'autosummary', 'templates')]
-        loader = SphinxTemplateLoader(app.srcdir, app.config.templates_path,
+        loader = SphinxTemplateLoader(builder.srcdir,
+                                      builder.config.templates_path,
                                       system_templates_path)
 
         self.env = SandboxedEnvironment(loader=loader)
@@ -131,14 +136,10 @@ class AutosummaryRenderer:
         self.env.filters['e'] = rst.escape
         self.env.filters['underline'] = _underline
 
-        if isinstance(app, (Sphinx, DummyApplication)):
-            if app.translator:
+        if builder:
+            if builder.app.translator:
                 self.env.add_extension("jinja2.ext.i18n")
-                self.env.install_gettext_translations(app.translator)
-        elif isinstance(app, Builder):
-            if app.app.translator:
-                self.env.add_extension("jinja2.ext.i18n")
-                self.env.install_gettext_translations(app.app.translator)
+                self.env.install_gettext_translations(builder.app.translator)
 
     def exists(self, template_name: str) -> bool:
         """Check if template file exists."""
@@ -348,10 +349,6 @@ def generate_autosummary_docs(sources: List[str], output_dir: str = None,
                               builder: Builder = None, template_dir: str = None,
                               imported_members: bool = False, app: Any = None,
                               overwrite: bool = True, encoding: str = 'utf-8') -> None:
-    if builder:
-        warnings.warn('builder argument for generate_autosummary_docs() is deprecated.',
-                      RemovedInSphinx50Warning, stacklevel=2)
-
     if template_dir:
         warnings.warn('template_dir argument for generate_autosummary_docs() is deprecated.',
                       RemovedInSphinx50Warning, stacklevel=2)
@@ -368,7 +365,7 @@ def generate_autosummary_docs(sources: List[str], output_dir: str = None,
     if base_path is not None:
         sources = [os.path.join(base_path, filename) for filename in sources]
 
-    template = AutosummaryRenderer(app)
+    template = AutosummaryRenderer(builder)
 
     # read
     items = find_autosummary_in_files(sources)
@@ -621,12 +618,9 @@ def main(argv: List[str] = sys.argv[1:]) -> None:
     logging.setup(app, sys.stdout, sys.stderr)  # type: ignore
     setup_documenters(app)
     args = get_parser().parse_args(argv)
-
-    if args.templates:
-        app.config.templates_path.append(path.abspath(args.templates))
-
+    builder = DummyBuilder(app, args.templates)
     generate_autosummary_docs(args.source_file, args.output_dir,
-                              '.' + args.suffix,
+                              '.' + args.suffix, builder=builder,  # type: ignore
                               imported_members=args.imported_members,
                               app=app)
 
