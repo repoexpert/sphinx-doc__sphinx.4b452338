@@ -586,6 +586,8 @@ class StandardDomain(Domain):
     initial_data = {
         'progoptions': {},      # (program, name) -> docname, labelid
         'objects': {},          # (type, name) -> docname, labelid
+        'citations': {},        # label -> docname, labelid, lineno
+        'citation_refs': {},    # label -> [docnames]
         'labels': {             # labelname -> docname, labelid, sectionname
             'genindex': ('genindex', '', _('Index')),
             'modindex': ('py-modindex', '', _('Module Index')),
@@ -654,16 +656,16 @@ class StandardDomain(Domain):
 
         .. versionadded:: 3.0
         """
-        if (objtype, name) in self.objects:
-            docname = self.objects[objtype, name][0]
+        if (objtype, name) in self.data['objects']:
+            docname = self.data['objects'][objtype, name][0]
             logger.warning(__('duplicate %s description of %s, other instance in %s'),
                            objtype, name, docname, location=location)
-        self.objects[objtype, name] = (self.env.docname, labelid)
+        self.data['objects'][objtype, name] = (self.env.docname, labelid)
 
     def add_object(self, objtype: str, name: str, docname: str, labelid: str) -> None:
         warnings.warn('StandardDomain.add_object() is deprecated.',
                       RemovedInSphinx50Warning, stacklevel=2)
-        self.objects[objtype, name] = (docname, labelid)
+        self.data['objects'][objtype, name] = (docname, labelid)
 
     @property
     def progoptions(self) -> Dict[Tuple[str, str], Tuple[str, str]]:
@@ -678,36 +680,72 @@ class StandardDomain(Domain):
         return self.data.setdefault('anonlabels', {})  # labelname -> docname, labelid
 
     def clear_doc(self, docname: str) -> None:
-        key = None  # type: Any
-        for key, (fn, _l) in list(self.progoptions.items()):
+        for key, (fn, _l) in list(self.data['progoptions'].items()):
             if fn == docname:
-                del self.progoptions[key]
-        for key, (fn, _l) in list(self.objects.items()):
+                del self.data['progoptions'][key]
+        for key, (fn, _l) in list(self.data['objects'].items()):
             if fn == docname:
-                del self.objects[key]
-        for key, (fn, _l, _l) in list(self.labels.items()):
+                del self.data['objects'][key]
+        for key, (fn, _l, lineno) in list(self.data['citations'].items()):
             if fn == docname:
-                del self.labels[key]
-        for key, (fn, _l) in list(self.anonlabels.items()):
+                del self.data['citations'][key]
+        for key, docnames in list(self.data['citation_refs'].items()):
+            if docname in docnames:
+                self.data['citation_refs'][key].remove(docname)
+            if not self.data['citation_refs'][key]:
+                del self.data['citation_refs'][key]
+            elif docname in docnames:
+                docnames.remove(docname)
+        for key, (fn, _l, _l) in list(self.data['labels'].items()):
             if fn == docname:
-                del self.anonlabels[key]
+                del self.data['labels'][key]
+        for key, (fn, _l) in list(self.data['anonlabels'].items()):
+            if fn == docname:
+                del self.data['anonlabels'][key]
 
     def merge_domaindata(self, docnames: List[str], otherdata: Dict) -> None:
         # XXX duplicates?
         for key, data in otherdata['progoptions'].items():
             if data[0] in docnames:
-                self.progoptions[key] = data
+                self.data['progoptions'][key] = data
         for key, data in otherdata['objects'].items():
             if data[0] in docnames:
-                self.objects[key] = data
+                self.data['objects'][key] = data
+        for key, data in otherdata['citations'].items():
+            if data[0] in docnames:
+                self.data['citations'][key] = data
+        for docname, citation_refs in otherdata['citation_refs'].items():
+            for citation_ref in citation_refs:
+                if citation_ref in docnames:
+                    citation_refs = self.data['citation_refs'].setdefault(docname, [])
+                    citation_refs.append(docname)
         for key, data in otherdata['labels'].items():
             if data[0] in docnames:
-                self.labels[key] = data
+                self.data['labels'][key] = data
         for key, data in otherdata['anonlabels'].items():
             if data[0] in docnames:
-                self.anonlabels[key] = data
+                self.data['anonlabels'][key] = data
 
-    def process_doc(self, env: "BuildEnvironment", docname: str, document: nodes.document) -> None:  # NOQA
+    def process_doc(self, env, docname, document):
+        # type: (BuildEnvironment, str, nodes.document) -> None
+        self.note_citation_refs(env, docname, document)
+        self.note_labels(env, docname, document)
+        self.check_consistency()
+
+    def note_citation_refs(self, env, docname, document):
+        # type: (BuildEnvironment, str, nodes.document) -> None
+        for node in document.traverse(nodes.citation):
+            if not self.data['citations'].get(node['names'][0]):
+                self.data['citations'][node['names'][0]] = (docname, node['ids'][0],
+                                                            node.astext())
+        for node in document.traverse(addnodes.citation_reference):
+            if not self.data['citation_refs'].get(node['refname']):
+                self.data['citation_refs'][node['refname']] = []
+            self.data['citation_refs'][node['refname']].append(docname)
+
+    def note_labels(self, env, docname, document):
+        # type: (BuildEnvironment, str, nodes.document) -> None
+        labels, anonlabels = self.data['labels'], self.data['anonlabels']
         for name, explicit in document.nametypes.items():
             if not explicit:
                 continue
@@ -725,11 +763,11 @@ class StandardDomain(Domain):
                 # ignore footnote labels, labels automatically generated from a
                 # link and object descriptions
                 continue
-            if name in self.labels:
+            if name in labels:
                 logger.warning(__('duplicate label %s, other instance in %s'),
-                               name, env.doc2path(self.labels[name][0]),
+                               name, env.doc2path(labels[name][0]),
                                location=node)
-            self.anonlabels[name] = docname, labelid
+            anonlabels[name] = docname, labelid
             if node.tagname in ('section', 'rubric'):
                 title = cast(nodes.title, node[0])
                 sectname = clean_astext(title)
@@ -744,10 +782,24 @@ class StandardDomain(Domain):
                 else:
                     # anonymous-only labels
                     continue
-            self.labels[name] = docname, labelid, sectname
+            labels[name] = docname, labelid, sectname
 
     def add_program_option(self, program: str, name: str, docname: str, labelid: str) -> None:
-        self.progoptions[program, name] = (docname, labelid)
+        self.data['progoptions'][program, name] = (docname, labelid)
+
+    def check_consistency(self):
+        # type: () -> None
+        for key, (docname, lineno, text) in self.data['citations'].items():
+            if key not in self.data['citation_refs']:
+                logger.warning(__('citation %s is not referenced'), key,
+                               type='ref', subtype='citation',
+                               location=(docname, lineno))
+        for key, docnames in self.data['citation_refs'].items():
+            if key not in self.data['citations']:
+                for docname in docnames:
+                    logger.warning(__('reference to non-existent citation %s'), key,
+                                   type='ref', subtype='citation',
+                                   location=(docname, None))
 
     def build_reference_node(self, fromdocname: str, builder: "Builder", docname: str,
                              labelid: str, sectname: str, rolename: str, **options: Any
@@ -799,12 +851,13 @@ class StandardDomain(Domain):
         if node['refexplicit']:
             # reference to anonymous label; the reference uses
             # the supplied link caption
-            docname, labelid = self.anonlabels.get(target, ('', ''))
+            docname, labelid = self.data['anonlabels'].get(target, ('', ''))
             sectname = node.astext()
         else:
             # reference to named label; the final node will
             # contain the section name after the label
-            docname, labelid, sectname = self.labels.get(target, ('', '', ''))
+            docname, labelid, sectname = self.data['labels'].get(target,
+                                                                 ('', '', ''))
         if not docname:
             return None
 
@@ -814,10 +867,10 @@ class StandardDomain(Domain):
     def _resolve_numref_xref(self, env: "BuildEnvironment", fromdocname: str,
                              builder: "Builder", typ: str, target: str,
                              node: pending_xref, contnode: Element) -> Element:
-        if target in self.labels:
-            docname, labelid, figname = self.labels.get(target, ('', '', ''))
+        if target in self.data['labels']:
+            docname, labelid, figname = self.data['labels'].get(target, ('', '', ''))
         else:
-            docname, labelid = self.anonlabels.get(target, ('', ''))
+            docname, labelid = self.data['anonlabels'].get(target, ('', ''))
             figname = None
 
         if not docname:
@@ -878,7 +931,7 @@ class StandardDomain(Domain):
                               builder: "Builder", typ: str, target: str,
                               node: pending_xref, contnode: Element) -> Element:
         # keywords are oddballs: they are referenced by named labels
-        docname, labelid, _ = self.labels.get(target, ('', '', ''))
+        docname, labelid, _ = self.data['labels'].get(target, ('', '', ''))
         if not docname:
             return None
         return make_refnode(builder, fromdocname, docname,
@@ -906,7 +959,7 @@ class StandardDomain(Domain):
                              node: pending_xref, contnode: Element) -> Element:
         progname = node.get('std:program')
         target = target.strip()
-        docname, labelid = self.progoptions.get((progname, target), ('', ''))
+        docname, labelid = self.data['progoptions'].get((progname, target), ('', ''))
         if not docname:
             commands = []
             while ws_re.search(target):
@@ -914,7 +967,8 @@ class StandardDomain(Domain):
                 commands.append(subcommand)
                 progname = "-".join(commands)
 
-                docname, labelid = self.progoptions.get((progname, target), ('', ''))
+                docname, labelid = self.data['progoptions'].get((progname, target),
+                                                                ('', ''))
                 if docname:
                     break
             else:
@@ -950,8 +1004,8 @@ class StandardDomain(Domain):
                           node: pending_xref, contnode: Element) -> Element:
         objtypes = self.objtypes_for_role(typ) or []
         for objtype in objtypes:
-            if (objtype, target) in self.objects:
-                docname, labelid = self.objects[objtype, target]
+            if (objtype, target) in self.data['objects']:
+                docname, labelid = self.data['objects'][objtype, target]
                 break
         else:
             docname, labelid = '', ''
@@ -976,8 +1030,8 @@ class StandardDomain(Domain):
             key = (objtype, target)
             if objtype == 'term':
                 key = (objtype, ltarget)
-            if key in self.objects:
-                docname, labelid = self.objects[key]
+            if key in self.data['objects']:
+                docname, labelid = self.data['objects'][key]
                 results.append(('std:' + self.role_for_objtype(objtype),
                                 make_refnode(builder, fromdocname, docname,
                                              labelid, contnode)))
@@ -987,22 +1041,22 @@ class StandardDomain(Domain):
         # handle the special 'doc' reference here
         for doc in self.env.all_docs:
             yield (doc, clean_astext(self.env.titles[doc]), 'doc', doc, '', -1)
-        for (prog, option), info in self.progoptions.items():
+        for (prog, option), info in self.data['progoptions'].items():
             if prog:
                 fullname = ".".join([prog, option])
                 yield (fullname, fullname, 'cmdoption', info[0], info[1], 1)
             else:
                 yield (option, option, 'cmdoption', info[0], info[1], 1)
-        for (type, name), info in self.objects.items():
+        for (type, name), info in self.data['objects'].items():
             yield (name, name, type, info[0], info[1],
                    self.object_types[type].attrs['searchprio'])
-        for name, (docname, labelid, sectionname) in self.labels.items():
-            yield (name, sectionname, 'label', docname, labelid, -1)
+        for name, info in self.data['labels'].items():
+            yield (name, info[2], 'label', info[0], info[1], -1)
         # add anonymous-only labels as well
-        non_anon_labels = set(self.labels)
-        for name, (docname, labelid) in self.anonlabels.items():
+        non_anon_labels = set(self.data['labels'])
+        for name, info in self.data['anonlabels'].items():
             if name not in non_anon_labels:
-                yield (name, name, 'label', docname, labelid, -1)
+                yield (name, name, 'label', info[0], info[1], -1)
 
     def get_type_name(self, type: ObjType, primary: bool = False) -> str:
         # never prepend "Default"
