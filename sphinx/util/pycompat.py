@@ -56,4 +56,4 @@ def execfile_(filepath: str, _globals: Any, open: Callable = open) -> None:
     # compile to a code object, handle syntax errors
     filepath_enc = filepath.encode(fs_encoding)
     code = compile(source, filepath_enc, 'exec')
-    exec(code, _globals)
+    exec_(code, _globals)
