@@ -43,7 +43,6 @@ class Config:
         napoleon_use_keyword = True
         napoleon_preprocess_types = False
         napoleon_type_aliases = None
-        napoleon_custom_sections = None
         napoleon_attr_annotations = True
 
     .. _Google style:
@@ -246,18 +245,6 @@ class Config:
         Add a mapping of strings to string, translating types in numpy
         style docstrings. Only works if ``napoleon_preprocess_types = True``.
 
-    napoleon_custom_sections : :obj:`list` (Defaults to None)
-        Add a list of custom sections to include, expanding the list of parsed sections.
-
-        The entries can either be strings or tuples, depending on the intention:
-          * To create a custom "generic" section, just pass a string.
-          * To create an alias for an existing section, pass a tuple containing the
-            alias name and the original, in that order.
-
-        If an entry is just a string, it is interpreted as a header for a generic
-        section. If the entry is a tuple/list/indexed container, the first entry
-        is the name of the section, the second is the section key to emulate.
-
     napoleon_attr_annotations : :obj:`bool` (Defaults to True)
         Use the type annotations of class attributes that are documented in the docstring
         but do not have a type in the docstring.
@@ -278,7 +265,6 @@ class Config:
         'napoleon_use_keyword': (True, 'env'),
         'napoleon_preprocess_types': (False, 'env'),
         'napoleon_type_aliases': (None, 'env'),
-        'napoleon_custom_sections': (None, 'env'),
         'napoleon_attr_annotations': (True, 'env'),
     }
 

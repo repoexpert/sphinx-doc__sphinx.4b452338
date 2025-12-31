@@ -192,8 +192,6 @@ class GoogleDocstring:
                 'yields': self._parse_yields_section,
             }  # type: Dict[str, Callable]
 
-        self._load_custom_sections()
-
         self._parse()
 
     def __str__(self) -> str:
@@ -535,21 +533,6 @@ class GoogleDocstring:
                     line and
                     not self._is_indented(line, self._section_indent)))
 
-    def _load_custom_sections(self) -> None:
-        if self._config.napoleon_custom_sections is not None:
-            for entry in self._config.napoleon_custom_sections:
-                if isinstance(entry, str):
-                    # if entry is just a label, add to sections list,
-                    # using generic section logic.
-                    self._sections[entry.lower()] = self._parse_custom_generic_section
-                else:
-                    # otherwise, assume entry is container;
-                    # [0] is new section, [1] is the section to alias.
-                    # in the case of key mismatch, just handle as generic section.
-                    self._sections[entry[0].lower()] = \
-                        self._sections.get(entry[1].lower(),
-                                           self._parse_custom_generic_section)
-
     def _parse(self) -> None:
         self._parsed_lines = self._consume_empty()
 
@@ -631,10 +614,6 @@ class GoogleDocstring:
         use_admonition = self._config.napoleon_use_admonition_for_examples
         label = labels.get(section.lower(), section)
         return self._parse_generic_section(label, use_admonition)
-
-    def _parse_custom_generic_section(self, section: str) -> List[str]:
-        # for now, no admonition for simple custom sections
-        return self._parse_generic_section(section, False)
 
     def _parse_usage_section(self, section: str) -> List[str]:
         header = ['.. rubric:: Usage:', '']
