@@ -87,10 +87,7 @@ def dedent_docstring(s: str) -> str:
 
     dummy.__doc__ = s
     docstring = inspect.getdoc(dummy)
-    if docstring:
-        return docstring.lstrip("\r\n").rstrip("\r\n")
-    else:
-        return ""
+    return docstring.lstrip("\r\n").rstrip("\r\n")
 
 
 class Token:

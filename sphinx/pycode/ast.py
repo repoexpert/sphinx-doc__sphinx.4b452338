@@ -9,7 +9,7 @@
 """
 
 import sys
-from typing import Dict, List, Optional, Type, overload
+from typing import Dict, List, Optional, Type
 
 if sys.version_info > (3, 8):
     import ast
@@ -58,23 +58,13 @@ def parse(code: str, mode: str = 'exec') -> "ast.AST":
         return ast.parse(code, mode=mode)
 
 
-@overload
-def unparse(node: None, code: str = '') -> None:
-    ...
-
-
-@overload
-def unparse(node: ast.AST, code: str = '') -> str:
-    ...
-
-
-def unparse(node: Optional[ast.AST], code: str = '') -> Optional[str]:
+def unparse(node: Optional[ast.AST]) -> Optional[str]:
     """Unparse an AST to string."""
     if node is None:
         return None
     elif isinstance(node, str):
         return node
-    return _UnparseVisitor(code).visit(node)
+    return _UnparseVisitor().visit(node)
 
 
 # a greatly cut-down version of `ast._Unparser`
