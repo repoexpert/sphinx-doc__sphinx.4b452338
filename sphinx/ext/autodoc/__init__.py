@@ -731,9 +731,9 @@ class Documenter:
                 isprivate = membername.startswith('_')
 
             keep = False
-            if ismock(member):
+            if getattr(member, '__sphinx_mock__', False):
                 # mocked module or object
-                pass
+                keep = False
             elif self.options.exclude_members and membername in self.options.exclude_members:
                 # remove members given by exclude-members
                 keep = False
