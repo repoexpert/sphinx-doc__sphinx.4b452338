@@ -114,7 +114,7 @@ class PygmentsBridge:
                 if lang == 'guess':
                     lexer = guess_lexer(source, **opts)
                 else:
-                    lexer = get_lexer_by_name(lang, **opts)
+                    lexer = get_lexer_by_name(lang)
             except ClassNotFound:
                 logger.warning(__('Pygments lexer name %r is not known'), lang,
                                location=location)
@@ -125,12 +125,12 @@ class PygmentsBridge:
 
         return lexer
 
-    def highlight_block(self, source: str, lang: str, opts: Dict = None,
+    def highlight_block(self, source: str, lang: str,
                         force: bool = False, location: Any = None, **kwargs: Any) -> str:
         if not isinstance(source, str):
             source = source.decode()
 
-        lexer = self.get_lexer(source, lang, opts, force, location)
+        lexer = self.get_lexer(source, lang, None, force, location)
 
         # highlight via Pygments
         formatter = self.get_formatter(**kwargs)
@@ -146,7 +146,7 @@ class PygmentsBridge:
                                   'Highlighting skipped.'), lang,
                                type='misc', subtype='highlighting_failure',
                                location=location)
-            lexer = self.get_lexer(source, 'none', opts, force, location)
+            lexer = self.get_lexer(source, 'none', None, force, location)
             hlsource = highlight(source, lexer, formatter)
 
         if self.dest == 'html':

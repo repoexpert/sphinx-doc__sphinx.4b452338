@@ -12,6 +12,7 @@ import copy
 import os
 import posixpath
 import re
+import sys
 from typing import TYPE_CHECKING, Iterable, Tuple, cast
 
 from docutils import nodes
@@ -76,26 +77,27 @@ class HTMLWriter(Writer):
         self.clean_meta = ''.join(self.visitor.meta[2:])
 
 
-class HTMLTranslator(SphinxTranslator, BaseTranslator):
+class SmartyPantsHTMLTranslator(SphinxTranslator, BaseTranslator):
     """
     Our custom HTML translator.
     """
 
-    builder = None  # type: StandaloneHTMLBuilder
+    builder: "StandaloneHTMLBuilder"
 
-    def __init__(self, document: nodes.document, builder: Builder) -> None:
-        super().__init__(document, builder)
-
-        self.highlighter = self.builder.highlighter
-        self.docnames = [self.builder.current_docname]  # for singlehtml builder
-        self.manpages_url = self.config.manpages_url
+    def __init__(self, builder, *args, **kwds):
+        super().__init__(builder, *args, **kwds)
+        self.highlighter = builder.highlighter
+        self.no_smarty = 0
+        self.builder = builder
+        self.highlightlang = builder.config.highlight_language
+        self.highlightlinenothreshold = sys.maxsize
         self.protect_literal_text = 0
-        self.permalink_text = self.config.html_add_permalinks
+        self.permalink_text = builder.config.html_add_permalinks
         # support backwards-compatible setting to a bool
         if not isinstance(self.permalink_text, str):
             self.permalink_text = '¶' if self.permalink_text else ''
         self.permalink_text = self.encode(self.permalink_text)
-        self.secnumber_suffix = self.config.html_secnumber_suffix
+        self.secnumber_suffix = self.builder.config.html_secnumber_suffix
         self.param_separator = ''
         self.optional_param_level = 0
         self._table_row_index = 0
@@ -420,30 +422,30 @@ class HTMLTranslator(SphinxTranslator, BaseTranslator):
         super().depart_title(node)
 
     # overwritten
-    def visit_literal_block(self, node: Element) -> None:
+    def visit_literal_block(self, node):
         if node.rawsource != node.astext():
-            # most probably a parsed-literal block -- don't highlight
-            return super().visit_literal_block(node)
-
-        lang = node.get('language', 'default')
-        linenos = node.get('linenos', False)
+            # most probably a parsed-literal block
+            self.body.append(self.starttag(node, 'pre'))
+            self.body.append(self.encode(node.astext()))
+            self.body.append('</pre>\n')
+            raise nodes.SkipNode
+        lang = self.highlightlang
+        if 'language' in node:
+            lang = node['language']
         highlight_args = node.get('highlight_args', {})
-        highlight_args['force'] = node.get('force', False)
-        if lang is self.builder.config.highlight_language:
-            # only pass highlighter options for original language
-            opts = self.builder.config.highlight_options
+        if 'force' in node['classes']:
+            highlight_args['force'] = True
+        if 'linenos' in node:
+            linenos = node['linenos']
         else:
-            opts = {}
-
-        if linenos and self.builder.config.html_codeblock_linenos_style:
-            linenos = self.builder.config.html_codeblock_linenos_style
-
+            linenos = False
+        def warner(msg):
+            self.builder.warn(msg, (self.builder.current_docname, node.line))
         highlighted = self.highlighter.highlight_block(
-            node.rawsource, lang, opts=opts, linenos=linenos,
-            location=node, **highlight_args
-        )
+            node.rawsource, lang, warn=warner, linenos=linenos,
+            **highlight_args)
         starttag = self.starttag(node, 'div', suffix='',
-                                 CLASS='highlight-%s notranslate' % lang)
+                                 CLASS='highlight-%s' % lang)
         self.body.append(starttag + highlighted + '</div>\n')
         raise nodes.SkipNode
 

@@ -1750,14 +1750,9 @@ class LaTeXTranslator(SphinxTranslator):
             linenos = node.get('linenos', False)
             highlight_args = node.get('highlight_args', {})
             highlight_args['force'] = node.get('force', False)
-            if lang is self.builder.config.highlight_language:
-                # only pass highlighter options for original language
-                opts = self.builder.config.highlight_options
-            else:
-                opts = {}
 
             hlcode = self.highlighter.highlight_block(
-                node.rawsource, lang, opts=opts, linenos=linenos,
+                node.rawsource, lang, linenos=linenos,
                 location=node, **highlight_args
             )
             if self.in_footnote:
