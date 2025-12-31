@@ -388,25 +388,22 @@ def format_exception_cut_frames(x: int = 1) -> str:
 
 
 def import_object(objname: str, source: str = None) -> Any:
-    """Import python object by qualname."""
     try:
-        objpath = objname.split('.')
-        modname = objpath.pop(0)
-        obj = import_module(modname)
-        for name in objpath:
-            modname += '.' + name
-            try:
-                obj = getattr(obj, name)
-            except AttributeError:
-                obj = import_module(modname)
-
-        return obj
-    except (AttributeError, ImportError) as exc:
-        if source:
-            raise ExtensionError('Could not import %s (needed for %s)' %
-                                 (objname, source), exc) from exc
-        else:
-            raise ExtensionError('Could not import %s' % objname, exc) from exc
+        module, name = objname.rsplit('.', 1)
+    except ValueError as err:
+        raise ExtensionError('Invalid full object name %s' % objname +
+                             (source and ' (needed for %s)' % source or ''),
+                             err) from err
+    try:
+        return getattr(__import__(module, None, None, [name]), name)
+    except ImportError as err:
+        raise ExtensionError('Could not import %s' % module +
+                             (source and ' (needed for %s)' % source or ''),
+                             err) from err
+    except AttributeError as err:
+        raise ExtensionError('Could not find %s' % objname +
+                             (source and ' (needed for %s)' % source or ''),
+                             err) from err
 
 
 def split_full_qualified_name(name: str) -> Tuple[str, str]:
