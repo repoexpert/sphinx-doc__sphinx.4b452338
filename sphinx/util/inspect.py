@@ -463,38 +463,15 @@ def is_builtin_class_method(obj: Any, attr_name: str) -> bool:
     Why this function needed? CPython implements int.__init__ by Descriptor
     but PyPy implements it by pure Python code.
     """
-    try:
-        mro = inspect.getmro(obj)
-    except AttributeError:
-        # no __mro__, assume the object has no methods as we know them
+    classes = [c for c in inspect.getmro(obj) if attr_name in c.__dict__]
+    cls = classes[0] if classes else object
+
+    if not hasattr(builtins, safe_getattr(cls, '__name__', '')):
         return False
-
-    try:
-        cls = next(c for c in mro if attr_name in safe_getattr(c, '__dict__', {}))
-    except StopIteration:
-        return False
-
-    try:
-        name = safe_getattr(cls, '__name__')
-    except AttributeError:
-        return False
-
-    return getattr(builtins, name, None) is cls
+    return getattr(builtins, safe_getattr(cls, '__name__', '')) is cls
 
 
-def _should_unwrap(subject: Callable) -> bool:
-    """Check the function should be unwrapped on getting signature."""
-    if (safe_getattr(subject, '__globals__', None) and
-            subject.__globals__.get('__name__') == 'contextlib' and  # type: ignore
-            subject.__globals__.get('__file__') == contextlib.__file__):  # type: ignore
-        # contextmanger should be unwrapped
-        return True
-
-    return False
-
-
-def signature(subject: Callable, bound_method: bool = False, follow_wrapped: bool = None,
-              type_aliases: Dict = {}) -> inspect.Signature:
+def signature(subject: Callable, bound_method: bool = False) -> inspect.Signature:
     """Return a Signature object for the given *subject*.
 
     :param bound_method: Specify *subject* is a bound method or not
